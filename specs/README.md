@@ -11,6 +11,6 @@ a design, and tasks. A spec moves from `draft` to `approved` before its code sta
 | 4. Statement import (Colombian banks, PDF) | — | not started |
 | 5. Web app with chat | — | not started |
 | 6. Investments and portfolios | — | not started |
-| 7. Remote MCP with OAuth | — | not started |
+| 7. Remote MCP with OAuth | [remote/](remote/requirements.md) | approved |
 
 The order can change; each phase starts only when the previous one is in daily use.
