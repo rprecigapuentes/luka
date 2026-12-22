@@ -1,0 +1,16 @@
+# Specs
+
+Every module is specified before it is built: requirements as EARS criteria (each one a test),
+a design, and tasks. A spec moves from `draft` to `approved` before its code starts.
+
+| Phase | Spec | Status |
+|---|---|---|
+| 1. MVP: daily money through MCP | [mvp/](mvp/requirements.md) | draft |
+| 2. Built-in agent (`luka chat`) | — | not started |
+| 3. Debts with rates and payoff plans | — | not started |
+| 4. Statement import (Colombian banks, PDF) | — | not started |
+| 5. Web app with chat | — | not started |
+| 6. Investments and portfolios | — | not started |
+| 7. Remote MCP with OAuth | — | not started |
+
+The order can change; each phase starts only when the previous one is in daily use.

@@ -1,0 +1,15 @@
+# Binaries
+/luka
+/dist/
+
+# Local data: never commit a real database or export
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+/data/
+/export/
+
+# Secrets
+.env
+.env.*
