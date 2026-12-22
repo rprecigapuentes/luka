@@ -444,3 +444,18 @@ func (s *Store) AllowanceRules(ctx context.Context) ([]ledger.AllowanceRule, err
 	}
 	return out, rows.Err()
 }
+
+// IsEmpty reports whether the database holds no accounts, categories,
+// transactions or allowance rules.
+func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
+	for _, table := range []string{"accounts", "categories", "transactions", "allowance_rules"} {
+		var n int
+		if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM `+table).Scan(&n); err != nil {
+			return false, err
+		}
+		if n > 0 {
+			return false, nil
+		}
+	}
+	return true, nil
+}

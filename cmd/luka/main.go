@@ -10,8 +10,10 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/rprecigapuentes/luka/internal/export"
 	"github.com/rprecigapuentes/luka/internal/mcpserver"
 	"github.com/rprecigapuentes/luka/internal/service"
 	"github.com/rprecigapuentes/luka/internal/store"
@@ -38,6 +40,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case "mcp":
 		return runMCP(args[1:], stdin, stdout, stderr)
+	case "export":
+		return runExport(args[1:], stderr)
+	case "import":
+		return runImport(args[1:], stderr)
 	case "help", "-h", "--help":
 		if usage(stdout) != nil {
 			return 1
@@ -111,10 +117,103 @@ func usage(w io.Writer) error {
 Commands:
   mcp       Serve the tools over MCP on stdin/stdout (read-only unless --write)
             flags: --db PATH, --write
+  export    Write the database as JSON files into a directory
+            luka export [--db PATH] DIR
+  import    Rebuild an empty database from such a directory
+            luka import [--db PATH] DIR
   version   Print the version
   help      Show this help
 
-Planned: serve, chat, export, import. See specs/README.md.
+Planned: serve, chat. See specs/README.md.
 `)
 	return err
+}
+
+// dirCommand parses "[--db PATH] DIR" for export and import.
+func dirCommand(name string, args []string, stderr io.Writer) (db, dir string, code int) {
+	fs := flag.NewFlagSet("luka "+name, flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dbFlag := fs.String("db", "", "path of the SQLite database (default $LUKA_DB or ~/.local/share/luka/luka.db)")
+	if err := fs.Parse(args); err != nil {
+		return "", "", 2
+	}
+	if fs.NArg() != 1 {
+		_, _ = fmt.Fprintf(stderr, "usage: luka %s [--db PATH] DIR\n", name)
+		return "", "", 2
+	}
+	path, err := dbPath(*dbFlag)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: %v\n", err)
+		return "", "", 1
+	}
+	return path, fs.Arg(0), 0
+}
+
+func runExport(args []string, stderr io.Writer) int {
+	path, dir, code := dirCommand("export", args, stderr)
+	if code != 0 {
+		return code
+	}
+	if _, err := os.Stat(path); err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: database %s: %v\n", path, err)
+		return 1
+	}
+	db, err := store.Open(path)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: open database %s: %v\n", path, err)
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+	if err := export.Export(context.Background(), db, dir, time.Now()); err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: export: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// runImport fills an empty database. When the file does not exist yet it
+// imports into a temporary file and renames it on success, so a failed import
+// leaves nothing behind.
+func runImport(args []string, stderr io.Writer) int {
+	path, dir, code := dirCommand("import", args, stderr)
+	if code != 0 {
+		return code
+	}
+	target := path
+	_, statErr := os.Stat(path)
+	fresh := errors.Is(statErr, os.ErrNotExist)
+	if fresh {
+		target = path + ".importing"
+		removeDB(target)
+	}
+	db, err := store.Open(target)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: open database %s: %v\n", target, err)
+		return 1
+	}
+	err = export.Import(context.Background(), db, dir)
+	if cerr := db.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		if fresh {
+			removeDB(target)
+		}
+		_, _ = fmt.Fprintf(stderr, "luka: import: %v\n", err)
+		return 1
+	}
+	if fresh {
+		if err := os.Rename(target, path); err != nil {
+			removeDB(target)
+			_, _ = fmt.Fprintf(stderr, "luka: import: %v\n", err)
+			return 1
+		}
+	}
+	return 0
+}
+
+func removeDB(path string) {
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		_ = os.Remove(path + suffix)
+	}
 }
