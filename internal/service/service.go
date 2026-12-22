@@ -633,3 +633,38 @@ func (s *Service) Balances(ctx context.Context) (*BalancesResult, error) {
 	}
 	return res, nil
 }
+
+// CategoryView is a category as adapters see it.
+type CategoryView struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	InAllowance bool   `json:"in_allowance"`
+}
+
+// ListAccounts returns every account in creation order, so a caller knows
+// which ids exist before it records anything.
+func (s *Service) ListAccounts(ctx context.Context) ([]AccountView, error) {
+	accs, err := s.db.Accounts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]AccountView, 0, len(accs))
+	for _, a := range accs {
+		out = append(out, AccountView{ID: a.ID, Name: a.Name, Kind: string(a.Kind), Currency: string(a.Currency()),
+			Opening: a.Opening.String(), OpeningDate: a.OpeningDate.String()})
+	}
+	return out, nil
+}
+
+// ListCategories returns every category in creation order.
+func (s *Service) ListCategories(ctx context.Context) ([]CategoryView, error) {
+	cats, err := s.db.Categories(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]CategoryView, 0, len(cats))
+	for _, c := range cats {
+		out = append(out, CategoryView(c))
+	}
+	return out, nil
+}

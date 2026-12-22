@@ -50,8 +50,8 @@ func TestMCPCommandServesSevenToolsWithWritesEnabled(t *testing.T) {
 	if v := cs.InitializeResult().ProtocolVersion; v != "2026-07-28" {
 		t.Fatalf("protocol version = %q", v)
 	}
-	if n := toolNames(t, cs); n != 7 {
-		t.Fatalf("%d tools, want 7", n)
+	if n := toolNames(t, cs); n != 12 {
+		t.Fatalf("%d tools, want 12", n)
 	}
 	_ = cs.Close()
 	select {
@@ -68,8 +68,8 @@ func TestMCPCommandServesSevenToolsWithWritesEnabled(t *testing.T) {
 func TestMCPCommandIsReadOnlyByDefault(t *testing.T) {
 	cs, _, _ := startMCP(t, "--db", filepath.Join(t.TempDir(), "luka.db"))
 	defer func() { _ = cs.Close() }()
-	if n := toolNames(t, cs); n != 3 {
-		t.Fatalf("%d tools, want the 3 read tools", n)
+	if n := toolNames(t, cs); n != 5 {
+		t.Fatalf("%d tools, want the 5 read tools", n)
 	}
 }
 

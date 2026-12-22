@@ -10,5 +10,6 @@
 | T3 | `internal/store` (SQLite, migrations) and `internal/service` (validation, idempotency, source) (done 2026-12-22) | R2.1, R2.4, R5.3 |
 | T4 | Weekly allowance (done 2026-12-22) | R1.10, R3.1–R3.4 |
 | T5 | Tool registry and MCP server over stdio (done 2026-12-22; R4.5 pending the external conformance suite) | R4.1–R4.5 |
+| T5b | Setup tools over MCP: `create_account`, `create_category`, `set_allowance` (write), `list_accounts`, `list_categories` (read). No schema change (done 2026-12-22) | R4.6–R4.10 |
 | T6 | `luka export` and `luka import` (done 2026-12-22) | R5.1, R5.2 |
 | T7 | Use it daily for two weeks from Claude; record what is missing | — |

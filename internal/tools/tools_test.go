@@ -48,10 +48,10 @@ func names(ts []tools.Tool) []string {
 	return out
 }
 
-// R4.1
+// R4.1, R4.6-R4.10
 func TestRegistryHasTheSevenMVPTools(t *testing.T) {
 	r := tools.New(newService(t), true)
-	want := []string{"balances", "list_transactions", "record_expense", "record_income", "transfer", "void_transaction", "week_allowance"}
+	want := []string{"balances", "create_account", "create_category", "list_accounts", "list_categories", "list_transactions", "record_expense", "record_income", "set_allowance", "transfer", "void_transaction", "week_allowance"}
 	if got := names(r.List()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("tools = %v, want %v", got, want)
 	}
@@ -69,7 +69,7 @@ func TestRegistryHasTheSevenMVPTools(t *testing.T) {
 // R4.2
 func TestWritesDisabledListsAndAcceptsOnlyReadTools(t *testing.T) {
 	r := tools.New(newService(t), false)
-	want := []string{"balances", "list_transactions", "week_allowance"}
+	want := []string{"balances", "list_accounts", "list_categories", "list_transactions", "week_allowance"}
 	if got := names(r.List()); !reflect.DeepEqual(got, want) {
 		t.Fatalf("read-only tools = %v, want %v", got, want)
 	}
@@ -192,5 +192,20 @@ func TestToolsDelegateToServiceWithSource(t *testing.T) {
 	v := call("void_transaction", `{"id":"`+id+`","reason":"typo"}`)
 	if v["transaction"].(map[string]any)["void_reason"] != "typo" {
 		t.Fatalf("void: %v", v)
+	}
+}
+
+func TestWriteSetupToolsAreDisabledInReadOnlyMode(t *testing.T) {
+	r := tools.New(newService(t), false)
+	for _, name := range []string{"create_account", "create_category", "set_allowance"} {
+		if _, err := r.Call(context.Background(), name, json.RawMessage(`{}`), "mcp"); !errors.Is(err, tools.ErrUnknownTool) {
+			t.Errorf("%s while disabled: %v", name, err)
+		}
+	}
+	for _, tool := range tools.New(newService(t), true).List() {
+		wantWrite := contains([]string{"create_account", "create_category", "set_allowance", "record_expense", "record_income", "transfer", "void_transaction"}, tool.Name)
+		if wantWrite != (tool.Risk == tools.Write) {
+			t.Errorf("%s has risk %s", tool.Name, tool.Risk)
+		}
 	}
 }

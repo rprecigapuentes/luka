@@ -52,6 +52,11 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 | R4.3 | WHEN `balances` is called THE SYSTEM SHALL return each account's balance, total debt and net worth already computed | pass (unit) |
 | R4.4 | WHEN a tool receives invalid input THE SYSTEM SHALL return a structured error naming the field, without writing anything | pass (unit) |
 | R4.5 | THE SYSTEM SHALL pass the MCP conformance checks for the 2026-07-28 revision over stdio | partial: SDK v1.9.1 negotiates 2026-07-28 over stdio (tested); the external conformance suite has not been run |
+| R4.6 | WHEN `create_account` is called with a valid kind, currency and signed opening balance THE SYSTEM SHALL create the account without counting the opening balance as income or expense, and IF the id exists THEN return a `conflict` error | pass (unit) |
+| R4.7 | WHEN `create_category` is called THE SYSTEM SHALL create the category with its `in_allowance` flag, and IF the id exists THEN return a `conflict` error | pass (unit) |
+| R4.8 | WHEN `set_allowance` is called THE SYSTEM SHALL start a weekly allowance on the given weekday and end the previous one the day before | pass (unit) |
+| R4.9 | WHEN `list_accounts` or `list_categories` is called THE SYSTEM SHALL return every account or category with its id | pass (unit) |
+| R4.10 | WHILE write tools are disabled THE SYSTEM SHALL neither list nor accept `create_account`, `create_category` or `set_allowance` | pass (unit) |
 
 ## R5. Data ownership
 
