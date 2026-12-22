@@ -63,7 +63,7 @@ in the web app later.
 | Piece | Design |
 |---|---|
 | Loop | A plain Go tool-use loop: send messages and the tool registry's schemas to the model, run the tools it calls, feed the results back, stop on a final answer or a step limit |
-| Provider port | One interface, two adapters: Anthropic (official Go SDK) and any OpenAI-compatible endpoint, which covers local models through Ollama at no cost and with no data leaving the machine. The owner brings their own key |
+| Provider port | One interface. The first adapter is **Ollama** (owner's decision, 2026-12-22): a local model, no cost per message and no data leaving the machine. Later adapters: any OpenAI-compatible endpoint and Anthropic (official Go SDK), each with the owner's own key |
 | Confirmation gate | `read` tools run directly. `write` tools stop and show a confirmation card ("Record expense COP 35,000 · Delivery · Nu card — confirm?"); the owner can allow auto-confirm per tool. `destructive` tools always ask |
 | Money rule | The system prompt and the tool design force every figure through a tool; the agent never computes balances or projections itself |
 | Memory | Conversations, messages and tool calls are stored in the same SQLite file and exported to JSON like everything else |

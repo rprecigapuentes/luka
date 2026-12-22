@@ -1,6 +1,6 @@
 # MVP requirements
 
-`spec_status: draft`. Each criterion is one test. **Result** stays `—` until that test runs.
+`spec_status: approved` (owner, 2026-12-22). Each criterion is one test. **Result** stays `—` until that test runs.
 
 ## Scope
 
