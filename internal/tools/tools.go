@@ -212,8 +212,13 @@ const (
 )
 
 func schema(required []string, props string) json.RawMessage {
-	req, _ := json.Marshal(required)
-	return json.RawMessage(fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":%s,"properties":{%s}}`, req, props))
+	// "required" is omitted when empty: MCP clients reject null there.
+	req := ""
+	if len(required) > 0 {
+		b, _ := json.Marshal(required)
+		req = fmt.Sprintf(`"required":%s,`, b)
+	}
+	return json.RawMessage(fmt.Sprintf(`{"type":"object","additionalProperties":false,%s"properties":{%s}}`, req, props))
 }
 
 func str(desc string) string {
