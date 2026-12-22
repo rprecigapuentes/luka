@@ -47,11 +47,11 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 
 | ID | Criterion | Result |
 |---|---|---|
-| R4.1 | THE SYSTEM SHALL expose `record_expense`, `record_income`, `transfer`, `list_transactions`, `balances`, `week_allowance` and `void_transaction` over MCP stdio | — |
-| R4.2 | WHILE write tools are disabled THE SYSTEM SHALL list and accept only read tools | — |
-| R4.3 | WHEN `balances` is called THE SYSTEM SHALL return each account's balance, total debt and net worth already computed | — |
-| R4.4 | WHEN a tool receives invalid input THE SYSTEM SHALL return a structured error naming the field, without writing anything | — |
-| R4.5 | THE SYSTEM SHALL pass the MCP conformance checks for the 2026-07-28 revision over stdio | — |
+| R4.1 | THE SYSTEM SHALL expose `record_expense`, `record_income`, `transfer`, `list_transactions`, `balances`, `week_allowance` and `void_transaction` over MCP stdio | pass (unit) |
+| R4.2 | WHILE write tools are disabled THE SYSTEM SHALL list and accept only read tools | pass (unit) |
+| R4.3 | WHEN `balances` is called THE SYSTEM SHALL return each account's balance, total debt and net worth already computed | pass (unit) |
+| R4.4 | WHEN a tool receives invalid input THE SYSTEM SHALL return a structured error naming the field, without writing anything | pass (unit) |
+| R4.5 | THE SYSTEM SHALL pass the MCP conformance checks for the 2026-07-28 revision over stdio | partial: SDK v1.9.1 negotiates 2026-07-28 over stdio (tested); the external conformance suite has not been run |
 
 ## R5. Data ownership
 

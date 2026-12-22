@@ -1,0 +1,283 @@
+// Package tools is Luka's single registry of capabilities. Each tool is
+// defined once, with its name, description, JSON Schema, risk level and
+// handler; the MCP server (and later REST and the built-in agent) expose this
+// same list, so the interfaces cannot drift apart. Tools return figures
+// already computed by the service; no caller ever adds numbers itself.
+package tools
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	"github.com/rprecigapuentes/luka/internal/ledger"
+	"github.com/rprecigapuentes/luka/internal/service"
+	"github.com/rprecigapuentes/luka/internal/store"
+)
+
+// Risk says what a tool can do to the data.
+type Risk string
+
+// Risk levels. Writes are reversible: a mistake is fixed with a void.
+const (
+	Read        Risk = "read"
+	Write       Risk = "write"
+	Destructive Risk = "destructive"
+)
+
+// ErrUnknownTool is returned for a name that is not registered or not enabled.
+var ErrUnknownTool = errors.New("tools: unknown tool")
+
+// Tool is one capability. Input is a JSON Schema (type object).
+type Tool struct {
+	Name        string
+	Description string
+	Risk        Risk
+	Input       json.RawMessage
+	handler     func(ctx context.Context, args json.RawMessage, source string) (any, error)
+}
+
+// Registry holds the tools enabled for one run.
+type Registry struct {
+	tools []Tool
+}
+
+// New builds the registry. With allowWrite false only read tools exist: they
+// are neither listed nor callable.
+func New(svc *service.Service, allowWrite bool) *Registry {
+	r := &Registry{}
+	for _, t := range all(svc) {
+		if t.Risk == Read || allowWrite {
+			r.tools = append(r.tools, t)
+		}
+	}
+	return r
+}
+
+// List returns the enabled tools in a stable order.
+func (r *Registry) List() []Tool { return append([]Tool(nil), r.tools...) }
+
+// Call runs a tool. args is the JSON object the client sent (nil means {}).
+// source ("mcp", "cli", ...) is recorded on every write.
+func (r *Registry) Call(ctx context.Context, name string, args json.RawMessage, source string) (any, error) {
+	for _, t := range r.tools {
+		if t.Name == name {
+			return t.handler(ctx, args, source)
+		}
+	}
+	return nil, fmt.Errorf("%w: %q", ErrUnknownTool, name)
+}
+
+// Error is the structured error every adapter returns for a failed call.
+type Error struct {
+	Code    string `json:"code"`            // invalid_input, not_found, conflict, not_configured, internal
+	Field   string `json:"field,omitempty"` // the offending input field, for invalid_input
+	Message string `json:"message"`
+}
+
+// Describe turns an error from Call into its structured form.
+func Describe(err error) Error {
+	var fe *service.FieldError
+	switch {
+	case errors.As(err, &fe):
+		return Error{Code: "invalid_input", Field: fe.Field, Message: fe.Err.Error()}
+	case errors.Is(err, service.ErrNoAllowance):
+		return Error{Code: "not_configured", Message: "no weekly allowance is set"}
+	case errors.Is(err, store.ErrNotFound):
+		return Error{Code: "not_found", Message: err.Error()}
+	case errors.Is(err, store.ErrExists):
+		return Error{Code: "conflict", Message: err.Error()}
+	case errors.Is(err, ErrUnknownTool):
+		return Error{Code: "not_found", Message: err.Error()}
+	case errors.Is(err, ledger.ErrInvalid):
+		return Error{Code: "invalid_input", Message: err.Error()}
+	}
+	return Error{Code: "internal", Message: err.Error()}
+}
+
+// decode reads the arguments strictly: unknown fields and wrong types are
+// errors that name the field.
+func decode[In any](args json.RawMessage) (In, error) {
+	var in In
+	if len(bytes.TrimSpace(args)) == 0 {
+		args = json.RawMessage(`{}`)
+	}
+	dec := json.NewDecoder(bytes.NewReader(args))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&in)
+	if err == nil {
+		if _, more := dec.Token(); !errors.Is(more, io.EOF) {
+			err = errors.New("unexpected data after the arguments object")
+		}
+	}
+	if err == nil {
+		return in, nil
+	}
+	var ute *json.UnmarshalTypeError
+	switch {
+	case errors.As(err, &ute) && ute.Field != "":
+		return in, &service.FieldError{Field: ute.Field, Err: fmt.Errorf("must be a JSON %s (amounts are decimal strings such as \"35000.00\")", ute.Type.Kind())}
+	case strings.HasPrefix(err.Error(), "json: unknown field "):
+		name := strings.Trim(strings.TrimPrefix(err.Error(), "json: unknown field "), `"`)
+		return in, &service.FieldError{Field: name, Err: errors.New("unknown field")}
+	}
+	return in, &service.FieldError{Field: "arguments", Err: fmt.Errorf("must be a JSON object: %v", err)}
+}
+
+func handle[In any](f func(ctx context.Context, in In, source string) (any, error)) func(context.Context, json.RawMessage, string) (any, error) {
+	return func(ctx context.Context, args json.RawMessage, source string) (any, error) {
+		in, err := decode[In](args)
+		if err != nil {
+			return nil, err
+		}
+		return f(ctx, in, source)
+	}
+}
+
+type expenseArgs struct {
+	Amount         string `json:"amount"`
+	Account        string `json:"account"`
+	Category       string `json:"category"`
+	Description    string `json:"description"`
+	Date           string `json:"date"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+type incomeArgs struct {
+	Amount         string `json:"amount"`
+	Account        string `json:"account"`
+	Description    string `json:"description"`
+	Date           string `json:"date"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+type transferArgs struct {
+	Amount         string `json:"amount"`
+	From           string `json:"from"`
+	To             string `json:"to"`
+	Description    string `json:"description"`
+	Date           string `json:"date"`
+	IdempotencyKey string `json:"idempotency_key"`
+}
+
+type listArgs struct {
+	From     string `json:"from"`
+	To       string `json:"to"`
+	Account  string `json:"account"`
+	Category string `json:"category"`
+	Limit    int    `json:"limit"`
+}
+
+type weekArgs struct {
+	Date string `json:"date"`
+}
+
+type voidArgs struct {
+	ID     string `json:"id"`
+	Reason string `json:"reason"`
+}
+
+type noArgs struct{}
+
+const (
+	amountDoc = "Decimal string with at most two decimals, in the account's currency, e.g. \"35000.00\". Never a JSON number."
+	dateDoc   = "YYYY-MM-DD in America/Bogota; defaults to today there."
+	keyDoc    = "Unique key for this operation; retrying with the same key returns the first result instead of writing twice."
+)
+
+func schema(required []string, props string) json.RawMessage {
+	req, _ := json.Marshal(required)
+	return json.RawMessage(fmt.Sprintf(`{"type":"object","additionalProperties":false,"required":%s,"properties":{%s}}`, req, props))
+}
+
+func str(desc string) string {
+	d, _ := json.Marshal(desc)
+	return fmt.Sprintf(`{"type":"string","description":%s}`, d)
+}
+
+func prop(name, desc string) string { return fmt.Sprintf("%q:%s", name, str(desc)) }
+
+func all(svc *service.Service) []Tool {
+	return []Tool{
+		{
+			Name:        "record_expense",
+			Description: "Record money spent from an account (on a credit card it raises the debt). Returns the transaction, the account's new balance and what is left of this week's allowance.",
+			Risk:        Write,
+			Input: schema([]string{"amount", "account", "category", "idempotency_key"}, strings.Join([]string{
+				prop("amount", amountDoc), prop("account", "Account id."), prop("category", "Category id."),
+				prop("description", "What it was for."), prop("date", dateDoc), prop("idempotency_key", keyDoc)}, ",")),
+			handler: handle(func(ctx context.Context, in expenseArgs, src string) (any, error) {
+				return svc.RecordExpense(ctx, service.ExpenseInput{Amount: in.Amount, Account: in.Account, Category: in.Category,
+					Description: in.Description, Date: in.Date, IdempotencyKey: in.IdempotencyKey, Source: src})
+			}),
+		},
+		{
+			Name:        "record_income",
+			Description: "Record money received into an account. Returns the transaction and the account's new balance.",
+			Risk:        Write,
+			Input: schema([]string{"amount", "account", "idempotency_key"}, strings.Join([]string{
+				prop("amount", amountDoc), prop("account", "Account id."),
+				prop("description", "Where it came from."), prop("date", dateDoc), prop("idempotency_key", keyDoc)}, ",")),
+			handler: handle(func(ctx context.Context, in incomeArgs, src string) (any, error) {
+				return svc.RecordIncome(ctx, service.IncomeInput{Amount: in.Amount, Account: in.Account,
+					Description: in.Description, Date: in.Date, IdempotencyKey: in.IdempotencyKey, Source: src})
+			}),
+		},
+		{
+			Name:        "transfer",
+			Description: "Move money between two of the owner's own accounts, in the same currency. Paying a credit card is a transfer to the card; it is not an expense. Returns the transaction and both balances.",
+			Risk:        Write,
+			Input: schema([]string{"amount", "from", "to", "idempotency_key"}, strings.Join([]string{
+				prop("amount", amountDoc), prop("from", "Source account id."), prop("to", "Destination account id."),
+				prop("description", "Optional note."), prop("date", dateDoc), prop("idempotency_key", keyDoc)}, ",")),
+			handler: handle(func(ctx context.Context, in transferArgs, src string) (any, error) {
+				return svc.Transfer(ctx, service.TransferInput{Amount: in.Amount, From: in.From, To: in.To,
+					Description: in.Description, Date: in.Date, IdempotencyKey: in.IdempotencyKey, Source: src})
+			}),
+		},
+		{
+			Name:        "list_transactions",
+			Description: "List transactions, oldest first, voided ones marked, with income and expense totals for the whole filter. Transfers and voided rows are not in the totals. With a limit, the newest rows are returned.",
+			Risk:        Read,
+			Input: schema(nil, strings.Join([]string{
+				prop("from", "First day, YYYY-MM-DD."), prop("to", "Last day, YYYY-MM-DD."),
+				prop("account", "Only transactions touching this account id."), prop("category", "Only this category id."),
+				`"limit":{"type":"integer","minimum":1,"description":"Maximum rows; the newest are kept."}`}, ",")),
+			handler: handle(func(ctx context.Context, in listArgs, _ string) (any, error) {
+				return svc.ListTransactions(ctx, service.ListFilter{From: in.From, To: in.To, Account: in.Account, Category: in.Category, Limit: in.Limit})
+			}),
+		},
+		{
+			Name:        "balances",
+			Description: "Every account's balance plus, per currency, total assets, total debt and net worth, already computed. Debts are shown as positive numbers in the debt total.",
+			Risk:        Read,
+			Input:       schema(nil, ""),
+			handler: handle(func(ctx context.Context, _ noArgs, _ string) (any, error) {
+				return svc.Balances(ctx)
+			}),
+		},
+		{
+			Name:        "week_allowance",
+			Description: "The weekly spending allowance for the week containing a date: range, allowance, what carried over from earlier weeks (negative if overspent), spent in allowance categories, and what is left.",
+			Risk:        Read,
+			Input:       schema(nil, prop("date", "Any day in the week, YYYY-MM-DD; defaults to today in America/Bogota.")),
+			handler: handle(func(ctx context.Context, in weekArgs, _ string) (any, error) {
+				return svc.WeekAllowance(ctx, in.Date)
+			}),
+		},
+		{
+			Name:        "void_transaction",
+			Description: "Void a transaction: it stops counting in balances and totals but the row stays with the reason. Nothing is deleted. Returns the voided transaction and the balances it affected.",
+			Risk:        Write,
+			Input: schema([]string{"id", "reason"}, strings.Join([]string{
+				prop("id", "Transaction id."), prop("reason", "Why it is being voided.")}, ",")),
+			handler: handle(func(ctx context.Context, in voidArgs, src string) (any, error) {
+				return svc.Void(ctx, service.VoidInput{ID: in.ID, Reason: in.Reason, Source: src})
+			}),
+		},
+	}
+}

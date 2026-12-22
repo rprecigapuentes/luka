@@ -22,7 +22,7 @@ func TestRun(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var out, errOut bytes.Buffer
-			code := run(tt.args, &out, &errOut)
+			code := run(tt.args, strings.NewReader(""), &out, &errOut)
 			if code != tt.wantCode {
 				t.Fatalf("code = %d, want %d", code, tt.wantCode)
 			}
