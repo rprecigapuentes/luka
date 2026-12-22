@@ -56,12 +56,14 @@ func listNames(t *testing.T, cs *mcp.ClientSession) []string {
 	return out
 }
 
-// R4.1
+var readTools = map[string]bool{"balances": true, "list_transactions": true, "week_allowance": true, "list_accounts": true, "list_categories": true}
+
+// R4.1, R4.6-R4.10
 func TestServerExposesTheSevenTools(t *testing.T) {
 	cs := connect(t, true)
 	got := listNames(t, cs)
-	want := []string{"balances", "list_transactions", "record_expense", "record_income", "transfer", "void_transaction", "week_allowance"}
-	if len(got) != 7 {
+	want := []string{"balances", "create_account", "create_category", "list_accounts", "list_categories", "list_transactions", "record_expense", "record_income", "set_allowance", "transfer", "void_transaction", "week_allowance"}
+	if len(got) != 12 {
 		t.Fatalf("tools = %v", got)
 	}
 	for i := range want {
@@ -74,7 +76,7 @@ func TestServerExposesTheSevenTools(t *testing.T) {
 		if tool.InputSchema == nil || tool.Description == "" || tool.Annotations == nil {
 			t.Errorf("%s lacks schema, description or annotations", tool.Name)
 		}
-		if tool.Annotations.ReadOnlyHint != (tool.Name == "balances" || tool.Name == "list_transactions" || tool.Name == "week_allowance") {
+		if tool.Annotations.ReadOnlyHint != readTools[tool.Name] {
 			t.Errorf("%s: wrong readOnlyHint", tool.Name)
 		}
 	}
@@ -83,7 +85,7 @@ func TestServerExposesTheSevenTools(t *testing.T) {
 // R4.2
 func TestReadOnlyServerHidesAndRejectsWriteTools(t *testing.T) {
 	cs := connect(t, false)
-	if got := listNames(t, cs); len(got) != 3 {
+	if got := listNames(t, cs); len(got) != 5 {
 		t.Fatalf("read-only tools = %v", got)
 	}
 	_, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "record_expense",
@@ -157,5 +159,50 @@ func TestNegotiatesProtocolRevision(t *testing.T) {
 	cs := connect(t, false)
 	if v := cs.InitializeResult().ProtocolVersion; v != "2026-07-28" {
 		t.Fatalf("protocol version = %q, want 2026-07-28", v)
+	}
+}
+
+// R4.6-R4.10 over the wire: set a fresh database up from nothing.
+func TestSetupToolsOverMCP(t *testing.T) {
+	cs := connect(t, true)
+	acc := call(t, cs, "create_account", map[string]any{"id": "card", "name": "Card", "kind": "credit_card", "currency": "COP", "opening": "-80000", "opening_date": "2026-12-01"})
+	if acc.IsError || structured(t, acc)["id"] != "card" {
+		t.Fatalf("create_account: %+v", acc)
+	}
+	if res := call(t, cs, "create_account", map[string]any{"id": "card", "name": "Again", "kind": "cash", "currency": "COP", "opening": "0"}); !res.IsError ||
+		structured(t, res)["error"].(map[string]any)["code"] != "conflict" {
+		t.Fatalf("duplicate account: %+v", res)
+	}
+	cat := call(t, cs, "create_category", map[string]any{"id": "rent", "name": "Rent", "in_allowance": false})
+	if cat.IsError || structured(t, cat)["in_allowance"] != false {
+		t.Fatalf("create_category: %+v", cat)
+	}
+	al := call(t, cs, "set_allowance", map[string]any{"amount": "250000", "currency": "COP", "week_start_day": "tuesday", "starts_on": "2026-12-22"})
+	if al.IsError || structured(t, al)["allowance"] != "250000.00" {
+		t.Fatalf("set_allowance: %+v", al)
+	}
+	accs := structured(t, call(t, cs, "list_accounts", nil))["accounts"].([]any)
+	if len(accs) != 2 {
+		t.Fatalf("list_accounts = %v", accs)
+	}
+	first := accs[1].(map[string]any)
+	if first["id"] != "card" || first["opening"] != "-80000.00" {
+		t.Fatalf("account row = %v", first)
+	}
+	cats := structured(t, call(t, cs, "list_categories", nil))["categories"].([]any)
+	if len(cats) != 2 {
+		t.Fatalf("list_categories = %v", cats)
+	}
+}
+
+func TestSetupToolsRejectBadInputByField(t *testing.T) {
+	cs := connect(t, true)
+	res := call(t, cs, "create_account", map[string]any{"id": "x", "name": "X", "kind": "piggy", "currency": "COP", "opening": "0"})
+	if !res.IsError || structured(t, res)["error"].(map[string]any)["field"] != "kind" {
+		t.Fatalf("bad kind: %+v", structured(t, res))
+	}
+	res = call(t, cs, "set_allowance", map[string]any{"amount": "1", "currency": "COP", "week_start_day": "someday"})
+	if !res.IsError || structured(t, res)["error"].(map[string]any)["field"] != "week_start_day" {
+		t.Fatalf("bad weekday: %+v", structured(t, res))
 	}
 }

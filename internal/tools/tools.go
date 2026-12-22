@@ -183,6 +183,28 @@ type voidArgs struct {
 
 type noArgs struct{}
 
+type accountArgs struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Kind        string `json:"kind"`
+	Currency    string `json:"currency"`
+	Opening     string `json:"opening"`
+	OpeningDate string `json:"opening_date"`
+}
+
+type categoryArgs struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	InAllowance bool   `json:"in_allowance"`
+}
+
+type allowanceArgs struct {
+	Amount       string `json:"amount"`
+	Currency     string `json:"currency"`
+	WeekStartDay string `json:"week_start_day"`
+	StartsOn     string `json:"starts_on"`
+}
+
 const (
 	amountDoc = "Decimal string with at most two decimals, in the account's currency, e.g. \"35000.00\". Never a JSON number."
 	dateDoc   = "YYYY-MM-DD in America/Bogota; defaults to today there."
@@ -203,6 +225,66 @@ func prop(name, desc string) string { return fmt.Sprintf("%q:%s", name, str(desc
 
 func all(svc *service.Service) []Tool {
 	return []Tool{
+		{
+			Name:        "create_account",
+			Description: "Create an account (savings, cash, credit_card or loan) with its currency and opening balance. The opening balance is signed: money owed on a card or loan is negative. It is not income or expense. Fails with a conflict if the id exists.",
+			Risk:        Write,
+			Input: schema([]string{"id", "name", "kind", "currency", "opening"}, strings.Join([]string{
+				prop("id", "Short unique id you choose, e.g. \"nu\"; used in every later call."), prop("name", "Display name."),
+				`"kind":{"type":"string","enum":["savings","cash","credit_card","loan"],"description":"What the account is."}`,
+				`"currency":{"type":"string","enum":["COP","USD","EUR"],"description":"The account's only currency."}`,
+				prop("opening", "Opening balance, signed decimal string such as \"200000.00\" or \"-1500000.00\" for a debt."),
+				prop("opening_date", "YYYY-MM-DD; defaults to today in America/Bogota.")}, ",")),
+			handler: handle(func(ctx context.Context, in accountArgs, _ string) (any, error) {
+				return svc.CreateAccount(ctx, service.AccountInput(in))
+			}),
+		},
+		{
+			Name:        "create_category",
+			Description: "Create an expense category. Only categories with in_allowance true reduce the weekly allowance; rent, utilities and debt payments should be false. Fails with a conflict if the id exists.",
+			Risk:        Write,
+			Input: schema([]string{"id", "name"}, strings.Join([]string{
+				prop("id", "Short unique id you choose, e.g. \"food\"."), prop("name", "Display name."),
+				`"in_allowance":{"type":"boolean","description":"Whether expenses in this category count against the weekly allowance. Default false."}`}, ",")),
+			handler: handle(func(ctx context.Context, in categoryArgs, _ string) (any, error) {
+				if err := svc.CreateCategory(ctx, service.CategoryInput(in)); err != nil {
+					return nil, err
+				}
+				return service.CategoryView(in), nil
+			}),
+		},
+		{
+			Name:        "set_allowance",
+			Description: "Set the weekly spending allowance. Weeks start on week_start_day and starts_on must fall on that weekday. A new allowance ends the previous one the day before. Returns the current week.",
+			Risk:        Write,
+			Input: schema([]string{"amount", "currency", "week_start_day"}, strings.Join([]string{
+				prop("amount", amountDoc), `"currency":{"type":"string","enum":["COP","USD","EUR"],"description":"Currency of the allowance."}`,
+				`"week_start_day":{"type":"string","enum":["monday","tuesday","wednesday","thursday","friday","saturday","sunday"],"description":"First day of each week."}`,
+				prop("starts_on", "First day of the first week, YYYY-MM-DD; defaults to the start of the current week.")}, ",")),
+			handler: handle(func(ctx context.Context, in allowanceArgs, _ string) (any, error) {
+				return svc.SetAllowance(ctx, service.AllowanceInput(in))
+			}),
+		},
+		{
+			Name:        "list_accounts",
+			Description: "List every account with its id, kind, currency and opening balance. Call this to learn which account ids exist before recording a transaction. Current balances come from balances.",
+			Risk:        Read,
+			Input:       schema(nil, ""),
+			handler: handle(func(ctx context.Context, _ noArgs, _ string) (any, error) {
+				accs, err := svc.ListAccounts(ctx)
+				return map[string]any{"accounts": accs}, err
+			}),
+		},
+		{
+			Name:        "list_categories",
+			Description: "List every category with its id and whether it counts against the weekly allowance. Call this to learn which category ids exist before recording an expense.",
+			Risk:        Read,
+			Input:       schema(nil, ""),
+			handler: handle(func(ctx context.Context, _ noArgs, _ string) (any, error) {
+				cats, err := svc.ListCategories(ctx)
+				return map[string]any{"categories": cats}, err
+			}),
+		},
 		{
 			Name:        "record_expense",
 			Description: "Record money spent from an account (on a credit card it raises the debt). Returns the transaction, the account's new balance and what is left of this week's allowance.",

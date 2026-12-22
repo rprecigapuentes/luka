@@ -357,3 +357,16 @@ func TestWeekAllowanceErrors(t *testing.T) {
 		t.Fatalf("weekday name: %v", err)
 	}
 }
+
+func TestListAccountsAndCategories(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	accs, err := f.svc.ListAccounts(ctx)
+	if err != nil || len(accs) != 3 || accs[0].ID != "nu" || accs[1].Kind != "credit_card" || accs[2].Currency != "USD" {
+		t.Fatalf("ListAccounts = %+v, %v", accs, err)
+	}
+	cats, err := f.svc.ListCategories(ctx)
+	if err != nil || len(cats) != 1 || cats[0].ID != "food" || !cats[0].InAllowance {
+		t.Fatalf("ListCategories = %+v, %v", cats, err)
+	}
+}
