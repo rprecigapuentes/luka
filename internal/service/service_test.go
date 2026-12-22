@@ -265,3 +265,95 @@ func TestCreateAccountValidation(t *testing.T) {
 		t.Fatalf("duplicate: %v", err)
 	}
 }
+
+func setAllowance(t *testing.T, f fixture) {
+	t.Helper()
+	if _, err := f.svc.SetAllowance(context.Background(), service.AllowanceInput{Amount: "250000", Currency: "COP", WeekStartDay: "tuesday", StartsOn: "2026-12-22"}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// R3.1 and R3.2 through the service.
+func TestWeekAllowanceReportsWhatIsLeft(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	setAllowance(t, f)
+	in := expense("k1")
+	in.Amount = "70000"
+	res, err := f.svc.RecordExpense(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.AllowanceLeft != "180000.00" {
+		t.Fatalf("AllowanceLeft = %q, want 180000.00", res.AllowanceLeft)
+	}
+	w, err := f.svc.WeekAllowance(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.WeekFrom != "2026-12-22" || w.WeekTo != "2026-12-28" || w.Allowance != "250000.00" ||
+		w.Spent != "70000.00" || w.CarriedOver != "0.00" || w.Left != "180000.00" || w.Currency != "COP" {
+		t.Fatalf("week = %+v", w)
+	}
+}
+
+// R3.3 through the service: a category outside the allowance leaves it untouched.
+func TestCategoryOutsideAllowance(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	setAllowance(t, f)
+	if err := f.svc.CreateCategory(ctx, service.CategoryInput{ID: "rent", Name: "Rent"}); err != nil {
+		t.Fatal(err)
+	}
+	in := expense("k1")
+	in.Category, in.Amount = "rent", "900000"
+	if _, err := f.svc.RecordExpense(ctx, in); err != nil {
+		t.Fatal(err)
+	}
+	w, _ := f.svc.WeekAllowance(ctx, "")
+	if w.Left != "250000.00" {
+		t.Fatalf("rent reduced the allowance: %+v", w)
+	}
+}
+
+// R1.10: 2026-12-29 03:00 UTC is Monday 22:00 in Bogotá, still the old week.
+func TestBogotaDecidesTheWeek(t *testing.T) {
+	ctx := context.Background()
+	db, err := store.Open(filepath.Join(t.TempDir(), "luka.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = db.Close() }()
+	clock := func() time.Time { return time.Date(2026, 12, 29, 3, 0, 0, 0, time.UTC) }
+	svc := service.New(db, service.WithClock(clock))
+	if _, err := svc.SetAllowance(ctx, service.AllowanceInput{Amount: "250000", Currency: "COP", WeekStartDay: "tuesday", StartsOn: "2026-12-22"}); err != nil {
+		t.Fatal(err)
+	}
+	w, err := svc.WeekAllowance(ctx, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w.WeekFrom != "2026-12-22" || w.WeekTo != "2026-12-28" {
+		t.Fatalf("week = %s..%s, want 2026-12-22..2026-12-28 (UTC would say the next week)", w.WeekFrom, w.WeekTo)
+	}
+}
+
+func TestWeekAllowanceErrors(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	if _, err := f.svc.WeekAllowance(ctx, ""); !errors.Is(err, service.ErrNoAllowance) {
+		t.Fatalf("no rule: %v", err)
+	}
+	setAllowance(t, f)
+	if _, err := f.svc.WeekAllowance(ctx, "2026-12-01"); fieldOf(err) != "date" {
+		t.Fatalf("before rule: %v", err)
+	}
+	bad := service.AllowanceInput{Amount: "1", Currency: "COP", WeekStartDay: "tuesday", StartsOn: "2026-12-23"}
+	if _, err := f.svc.SetAllowance(ctx, bad); fieldOf(err) != "starts_on" {
+		t.Fatalf("starts_on weekday: %v", err)
+	}
+	bad = service.AllowanceInput{Amount: "1", Currency: "COP", WeekStartDay: "someday"}
+	if _, err := f.svc.SetAllowance(ctx, bad); fieldOf(err) != "week_start_day" {
+		t.Fatalf("weekday name: %v", err)
+	}
+}
