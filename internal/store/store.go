@@ -383,3 +383,64 @@ func (s *Store) VoidTransaction(ctx context.Context, id, reason string, at time.
 		v.VoidedAt.UTC().Format(time.RFC3339Nano), v.VoidReason, id)
 	return err
 }
+
+// AddAllowanceRule stores a rule and closes the open one the day before it
+// starts. A rule must start after the open rule's start.
+func (s *Store) AddAllowanceRule(ctx context.Context, r ledger.AllowanceRule) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var id int64
+	var startsOn string
+	err = tx.QueryRowContext(ctx, `SELECT id, starts_on FROM allowance_rules WHERE ends_on IS NULL`).Scan(&id, &startsOn)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	default:
+		if startsOn >= r.StartsOn.String() { // ISO dates compare as text
+			return fmt.Errorf("%w: new allowance must start after the current one (%s)", ledger.ErrInvalid, startsOn)
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE allowance_rules SET ends_on = ? WHERE id = ?`, r.StartsOn.AddDays(-1).String(), id); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO allowance_rules (amount, currency, week_start_day, starts_on) VALUES (?,?,?,?)`,
+		r.Amount.Minor(), string(r.Amount.Currency()), int(r.WeekStart), r.StartsOn.String()); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// AllowanceRules lists every rule, oldest first.
+func (s *Store) AllowanceRules(ctx context.Context) ([]ledger.AllowanceRule, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT amount, currency, week_start_day, starts_on, ends_on FROM allowance_rules ORDER BY starts_on`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []ledger.AllowanceRule
+	for rows.Next() {
+		var minor int64
+		var cur, starts string
+		var day int
+		var ends sql.NullString
+		if err := rows.Scan(&minor, &cur, &day, &starts, &ends); err != nil {
+			return nil, err
+		}
+		r := ledger.AllowanceRule{Amount: money.FromMinor(minor, money.Currency(cur)), WeekStart: time.Weekday(day)}
+		if r.StartsOn, err = ledger.ParseDate(starts); err != nil {
+			return nil, err
+		}
+		if ends.Valid {
+			if r.EndsOn, err = ledger.ParseDate(ends.String); err != nil {
+				return nil, err
+			}
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}

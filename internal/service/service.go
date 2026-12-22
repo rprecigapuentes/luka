@@ -133,6 +133,8 @@ type WriteResult struct {
 	Transaction TransactionView   `json:"transaction"`
 	Balances    map[string]string `json:"balances"` // account id -> balance after the write
 	Replayed    bool              `json:"replayed,omitempty"`
+	// AllowanceLeft is what remains of the week's allowance, when one is set.
+	AllowanceLeft string `json:"allowance_left,omitempty"`
 }
 
 func (s *Service) account(ctx context.Context, fieldName, id string) (ledger.Account, error) {
@@ -201,7 +203,24 @@ func (s *Service) result(ctx context.Context, rec store.Record) (*WriteResult, e
 	if err != nil {
 		return nil, err
 	}
-	return &WriteResult{Transaction: view(rec), Balances: bal}, nil
+	res := &WriteResult{Transaction: view(rec), Balances: bal}
+	if rec.Kind == ledger.Expense {
+		w, err := s.weekAt(ctx, rec.Date)
+		switch {
+		case err == nil:
+			res.AllowanceLeft = w.Left
+		case errors.Is(err, ErrNoAllowance), isField(err):
+			// no allowance covers this date: nothing to report
+		default:
+			return nil, err
+		}
+	}
+	return res, nil
+}
+
+func isField(err error) bool {
+	var fe *FieldError
+	return errors.As(err, &fe)
 }
 
 func (s *Service) balancesOf(ctx context.Context, entries []ledger.Entry) (map[string]string, error) {

@@ -23,7 +23,7 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 | R1.7 | IF a currency is not COP, USD or EUR, or differs from its account's currency, THEN THE SYSTEM SHALL reject it | pass (unit) |
 | R1.8 | WHEN an account is created with an opening balance THE SYSTEM SHALL not count that balance as income or expense | pass (unit) |
 | R1.9 | THE SYSTEM SHALL store and return amounts as exact decimals, never as floating point | pass (unit) |
-| R1.10 | THE SYSTEM SHALL use `America/Bogota` to decide what "today" and "this week" are | — |
+| R1.10 | THE SYSTEM SHALL use `America/Bogota` to decide what "today" and "this week" are | pass (unit) |
 
 ## R2. Corrections
 
@@ -38,10 +38,10 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 
 | ID | Criterion | Result |
 |---|---|---|
-| R3.1 | WHEN the owner sets an allowance of COP 250,000 per week starting on a Tuesday THE SYSTEM SHALL use weeks from Tuesday to Monday | — |
-| R3.2 | WHEN COP 70,000 of expenses in allowance categories are recorded in the current week THE SYSTEM SHALL report COP 180,000 left | — |
-| R3.3 | WHEN an expense is in a category outside the allowance (rent, utilities, debt payments) THE SYSTEM SHALL not reduce the allowance | — |
-| R3.4 | WHEN a week ends with COP 30,000 unspent THE SYSTEM SHALL add it to the next week; WHEN it ends COP 30,000 over THE SYSTEM SHALL subtract it from the next week | — |
+| R3.1 | WHEN the owner sets an allowance of COP 250,000 per week starting on a Tuesday THE SYSTEM SHALL use weeks from Tuesday to Monday | pass (unit) |
+| R3.2 | WHEN COP 70,000 of expenses in allowance categories are recorded in the current week THE SYSTEM SHALL report COP 180,000 left | pass (unit) |
+| R3.3 | WHEN an expense is in a category outside the allowance (rent, utilities, debt payments) THE SYSTEM SHALL not reduce the allowance | pass (unit) |
+| R3.4 | WHEN a week ends with COP 30,000 unspent THE SYSTEM SHALL add it to the next week; WHEN it ends COP 30,000 over THE SYSTEM SHALL subtract it from the next week | pass (unit) |
 
 ## R4. MCP
 

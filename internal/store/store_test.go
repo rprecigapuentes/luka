@@ -234,3 +234,30 @@ func TestEntriesNeedKnownAccountAndCategory(t *testing.T) {
 		t.Fatalf("partial writes left %d rows", len(recs))
 	}
 }
+
+func TestAllowanceRulesCloseThePreviousOne(t *testing.T) {
+	ctx := context.Background()
+	s, _ := open(t)
+	r1, _ := ledger.NewAllowanceRule(cop(t, "250000"), time.Tuesday, day(t, "2026-12-01"))
+	r2, _ := ledger.NewAllowanceRule(cop(t, "300000"), time.Tuesday, day(t, "2026-12-29"))
+	if err := s.AddAllowanceRule(ctx, r1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.AddAllowanceRule(ctx, r2); err != nil {
+		t.Fatal(err)
+	}
+	rules, err := s.AllowanceRules(ctx)
+	if err != nil || len(rules) != 2 {
+		t.Fatalf("rules = %+v, %v", rules, err)
+	}
+	if rules[0].EndsOn.String() != "2026-12-28" || !rules[1].EndsOn.IsZero() {
+		t.Fatalf("ends: %s / %s", rules[0].EndsOn, rules[1].EndsOn)
+	}
+	if rules[1].Amount.String() != "300000.00" || rules[1].WeekStart != time.Tuesday {
+		t.Fatalf("rule 2 = %+v", rules[1])
+	}
+	older, _ := ledger.NewAllowanceRule(cop(t, "1"), time.Tuesday, day(t, "2026-12-15"))
+	if err := s.AddAllowanceRule(ctx, older); err == nil {
+		t.Fatal("rule starting before the current one accepted")
+	}
+}
