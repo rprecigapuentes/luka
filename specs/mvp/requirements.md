@@ -57,6 +57,6 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 
 | ID | Criterion | Result |
 |---|---|---|
-| R5.1 | WHEN `luka export` runs THE SYSTEM SHALL write one JSON file per table plus a manifest with the schema version and row counts | — |
-| R5.2 | WHEN `luka import` reads an export into an empty database THE SYSTEM SHALL reproduce identical balances and totals | — |
+| R5.1 | WHEN `luka export` runs THE SYSTEM SHALL write one JSON file per table plus a manifest with the schema version and row counts | pass (unit) |
+| R5.2 | WHEN `luka import` reads an export into an empty database THE SYSTEM SHALL reproduce identical balances and totals | pass (unit) |
 | R5.3 | THE SYSTEM SHALL keep all data in one SQLite file whose path the owner chooses | pass (unit) |
