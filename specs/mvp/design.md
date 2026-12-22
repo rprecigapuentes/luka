@@ -1,6 +1,6 @@
 # MVP design
 
-`spec_status: draft`. The overall architecture is in [docs/architecture.md](../../docs/architecture.md).
+`spec_status: approved` (owner, 2026-12-22). The overall architecture is in [docs/architecture.md](../../docs/architecture.md).
 
 ## Packages
 

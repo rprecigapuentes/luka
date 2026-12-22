@@ -5,7 +5,7 @@ a design, and tasks. A spec moves from `draft` to `approved` before its code sta
 
 | Phase | Spec | Status |
 |---|---|---|
-| 1. MVP: daily money through MCP | [mvp/](mvp/requirements.md) | draft |
+| 1. MVP: daily money through MCP | [mvp/](mvp/requirements.md) | approved |
 | 2. Built-in agent (`luka chat`) | — | not started |
 | 3. Debts with rates and payoff plans | — | not started |
 | 4. Statement import (Colombian banks, PDF) | — | not started |
