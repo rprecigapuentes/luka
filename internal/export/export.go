@@ -281,7 +281,11 @@ func Import(ctx context.Context, db *store.Store, dir string) error {
 		}
 		kind := ledger.Kind(r.Kind)
 		es := entries[r.ID]
-		if !(kind == ledger.Expense && len(es) == 1 || kind == ledger.Income && len(es) == 1 || kind == ledger.Transfer && len(es) == 2) {
+		want := 1
+		if kind == ledger.Transfer {
+			want = 2
+		}
+		if (kind != ledger.Expense && kind != ledger.Income && kind != ledger.Transfer) || len(es) != want {
 			return fmt.Errorf("export: transaction %s: %d entries do not fit a %q", r.ID, len(es), r.Kind)
 		}
 		created, err := time.Parse(timeFmt, r.CreatedAt)
