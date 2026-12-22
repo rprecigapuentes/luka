@@ -209,3 +209,32 @@ func TestWriteSetupToolsAreDisabledInReadOnlyMode(t *testing.T) {
 		}
 	}
 }
+
+// Regression: Claude Code rejected tools/list because tools without required
+// fields emitted "required": null. Every schema must be well formed.
+func TestEveryInputSchemaIsWellFormed(t *testing.T) {
+	for _, tool := range tools.New(newService(t), true).List() {
+		var s map[string]json.RawMessage
+		if err := json.Unmarshal(tool.Input, &s); err != nil {
+			t.Fatalf("%s: %v", tool.Name, err)
+		}
+		if string(s["type"]) != `"object"` {
+			t.Errorf("%s: type = %s", tool.Name, s["type"])
+		}
+		var props map[string]json.RawMessage
+		if err := json.Unmarshal(s["properties"], &props); err != nil {
+			t.Errorf("%s: properties must be an object, got %s", tool.Name, s["properties"])
+		}
+		if raw, ok := s["required"]; ok {
+			var req []string
+			if err := json.Unmarshal(raw, &req); err != nil || req == nil {
+				t.Errorf("%s: required must be an array, got %s", tool.Name, raw)
+			}
+			for _, name := range req {
+				if _, ok := props[name]; !ok {
+					t.Errorf("%s: required field %q is not a property", tool.Name, name)
+				}
+			}
+		}
+	}
+}

@@ -206,3 +206,30 @@ func TestSetupToolsRejectBadInputByField(t *testing.T) {
 		t.Fatalf("bad weekday: %+v", structured(t, res))
 	}
 }
+
+// Regression: the tools/list a client receives must carry no null where the
+// MCP schema wants an array or object (Claude Code rejected "required": null).
+func TestListedSchemasHaveNoNulls(t *testing.T) {
+	cs := connect(t, true)
+	res, err := cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range res.Tools {
+		b, _ := json.Marshal(tool.InputSchema)
+		var s map[string]any
+		if err := json.Unmarshal(b, &s); err != nil {
+			t.Fatal(err)
+		}
+		for k, v := range s {
+			if v == nil {
+				t.Errorf("%s: inputSchema.%s is null", tool.Name, k)
+			}
+		}
+		if req, ok := s["required"]; ok {
+			if _, isArr := req.([]any); !isArr {
+				t.Errorf("%s: required = %v", tool.Name, req)
+			}
+		}
+	}
+}
