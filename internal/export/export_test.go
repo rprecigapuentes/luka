@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -198,7 +199,7 @@ func TestImportRejectsBadExports(t *testing.T) {
 	}
 	cases := map[string]string{
 		"newer schema": edit(t, "manifest.json", func(b []byte) []byte {
-			return []byte(strings.Replace(string(b), `"schema_version": 2`, `"schema_version": 99`, 1))
+			return []byte(regexp.MustCompile(`"schema_version": \d+`).ReplaceAllString(string(b), `"schema_version": 99`))
 		}),
 		"row count":    edit(t, "accounts.json", func([]byte) []byte { return []byte("[]") }),
 		"bad amount":   edit(t, "entries.json", func(b []byte) []byte { return []byte(strings.Replace(string(b), `"-35000.00"`, `"-35000.001"`, 1)) }),
@@ -218,5 +219,22 @@ func TestImportRejectsBadExports(t *testing.T) {
 				t.Fatalf("a rejected import left %d accounts behind", len(accs))
 			}
 		})
+	}
+}
+
+func TestImportAcceptsAnOlderSchemaVersion(t *testing.T) {
+	ctx := context.Background()
+	src, _ := populated(t)
+	dir := t.TempDir()
+	if err := export.Export(ctx, src, dir, clock()); err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	older := regexp.MustCompile(`"schema_version": \d+`).ReplaceAllString(string(b), `"schema_version": 2`)
+	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := export.Import(ctx, openStore(t, "old.db"), dir); err != nil {
+		t.Fatalf("schema 2 export rejected: %v", err)
 	}
 }

@@ -8,10 +8,13 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"log/slog"
+	"net"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"golang.org/x/term"
@@ -19,6 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/rprecigapuentes/luka/internal/auth"
 	"github.com/rprecigapuentes/luka/internal/export"
+	"github.com/rprecigapuentes/luka/internal/httpserver"
 	"github.com/rprecigapuentes/luka/internal/mcpserver"
 	"github.com/rprecigapuentes/luka/internal/service"
 	"github.com/rprecigapuentes/luka/internal/store"
@@ -45,6 +49,10 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case "mcp":
 		return runMCP(args[1:], stdin, stdout, stderr)
+	case "serve":
+		return runServe(stderr)
+	case "revoke":
+		return runRevoke(args[1:], stdout, stderr)
 	case "hash-password":
 		return runHashPassword(stdin, stdout, stderr)
 	case "export":
@@ -128,6 +136,8 @@ Commands:
             luka export [--db PATH] DIR
   import    Rebuild an empty database from such a directory
             luka import [--db PATH] DIR
+  serve     Serve MCP over HTTP with OAuth login (configured by LUKA_* variables)
+  revoke    Revoke every remote authorization: luka revoke [--db PATH]
   hash-password  Read a password and print its argon2id hash (for LUKA_OWNER_PASSWORD_HASH)
   version   Print the version
   help      Show this help
@@ -293,5 +303,73 @@ func runHashPassword(stdin io.Reader, stdout, stderr io.Writer) int {
 	if _, err := fmt.Fprintln(stdout, hash); err != nil {
 		return 1
 	}
+	return 0
+}
+
+// runServe runs the HTTP server configured by the LUKA_* variables.
+func runServe(stderr io.Writer) int {
+	cfg, err := httpserver.ConfigFromEnv(os.Getenv)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: serve: %v\n", err)
+		return 1
+	}
+	cfg.Version = version
+	path, err := dbPath(cfg.DBPath)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: %v\n", err)
+		return 1
+	}
+	db, err := store.Open(path)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: open database %s: %v\n", path, err)
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+	log := slog.New(slog.NewJSONHandler(stderr, nil))
+	srv, err := httpserver.New(cfg, db, httpserver.WithLogger(log))
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: serve: %v\n", err)
+		return 1
+	}
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: serve: %v\n", err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	log.Info("listening", "addr", ln.Addr().String(), "public_url", cfg.PublicURL, "version", version)
+	if err := srv.Serve(ctx, ln); err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: serve: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+// runRevoke revokes every remote authorization at once.
+func runRevoke(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("luka revoke", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dbFlag := fs.String("db", "", "path of the SQLite database (default $LUKA_DB or ~/.local/share/luka/luka.db)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	path, err := dbPath(*dbFlag)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: %v\n", err)
+		return 1
+	}
+	db, err := store.Open(path)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: open database %s: %v\n", path, err)
+		return 1
+	}
+	defer func() { _ = db.Close() }()
+	n, err := db.RevokeAllGrants(context.Background(), time.Now())
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: revoke: %v\n", err)
+		return 1
+	}
+	_, _ = fmt.Fprintf(stdout, "revoked %d authorizations\n", n)
 	return 0
 }
