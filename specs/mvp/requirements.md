@@ -29,10 +29,10 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 
 | ID | Criterion | Result |
 |---|---|---|
-| R2.1 | WHEN the same idempotency key is sent twice THE SYSTEM SHALL store one transaction and return it both times | — |
+| R2.1 | WHEN the same idempotency key is sent twice THE SYSTEM SHALL store one transaction and return it both times | pass (unit) |
 | R2.2 | WHEN a transaction is voided THE SYSTEM SHALL exclude it from balances and totals | pass (unit) |
 | R2.3 | WHEN a transaction is voided THE SYSTEM SHALL keep its row with the void date and reason | pass (unit) |
-| R2.4 | THE SYSTEM SHALL record the source (`mcp`, `cli`, `import`) of every write | — |
+| R2.4 | THE SYSTEM SHALL record the source (`mcp`, `cli`, `import`) of every write | pass (unit) |
 
 ## R3. Weekly allowance
 
@@ -59,4 +59,4 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 |---|---|---|
 | R5.1 | WHEN `luka export` runs THE SYSTEM SHALL write one JSON file per table plus a manifest with the schema version and row counts | — |
 | R5.2 | WHEN `luka import` reads an export into an empty database THE SYSTEM SHALL reproduce identical balances and totals | — |
-| R5.3 | THE SYSTEM SHALL keep all data in one SQLite file whose path the owner chooses | — |
+| R5.3 | THE SYSTEM SHALL keep all data in one SQLite file whose path the owner chooses | pass (unit) |
