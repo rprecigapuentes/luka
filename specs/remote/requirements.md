@@ -80,5 +80,5 @@ Image `ghcr.io/rprecigapuentes/luka:<version>` (public, linux/amd64, uid 65532, 
 | ID | Criterion | Result |
 |---|---|---|
 | R11.1 | THE SYSTEM SHALL pass one test that runs the whole flow against `luka serve`: discovery, client registration, authorization with password and consent, token exchange, an MCP call, refresh rotation, and revocation | pass (e2e: real listener, CIMD and DCR) |
-| R11.2 | THE IMAGE SHALL run as uid 65532 on a distroless base, listen on 8080 and carry no secrets | — |
+| R11.2 | THE IMAGE SHALL run as uid 65532 on a distroless base, listen on 8080 and carry no secrets | pass (built and run locally: uid 65532, amd64, serves on 8080; release smoke test checks it) |
 | R11.3 | WHEN a `v*` tag is pushed THE RELEASE WORKFLOW SHALL publish the linux/amd64 image to GHCR tagged with the version | — |

@@ -1,0 +1,9 @@
+.git
+.github
+*.db
+*.db-*
+/data
+/dist
+/luka
+specs
+docs
