@@ -16,25 +16,29 @@ func main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		usage(stderr)
+		_ = usage(stderr)
 		return 2
 	}
 	switch args[0] {
 	case "version":
-		fmt.Fprintf(stdout, "luka %s\n", version)
+		if _, err := fmt.Fprintf(stdout, "luka %s\n", version); err != nil {
+			return 1
+		}
 		return 0
 	case "help", "-h", "--help":
-		usage(stdout)
+		if usage(stdout) != nil {
+			return 1
+		}
 		return 0
 	default:
-		fmt.Fprintf(stderr, "luka: unknown command %q\n\n", args[0])
-		usage(stderr)
+		_, _ = fmt.Fprintf(stderr, "luka: unknown command %q\n\n", args[0])
+		_ = usage(stderr)
 		return 2
 	}
 }
 
-func usage(w io.Writer) {
-	fmt.Fprint(w, `Usage: luka <command>
+func usage(w io.Writer) error {
+	_, err := fmt.Fprint(w, `Usage: luka <command>
 
 Commands:
   version   Print the version
@@ -42,4 +46,5 @@ Commands:
 
 Planned: mcp, serve, chat, export, import. See specs/README.md.
 `)
+	return err
 }
