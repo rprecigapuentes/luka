@@ -1,0 +1,66 @@
+// Package mcpserver exposes the tool registry through the official MCP Go SDK.
+// It adds no behavior of its own: tools, schemas and errors all come from the
+// registry.
+package mcpserver
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/rprecigapuentes/luka/internal/tools"
+)
+
+// Source is recorded on every write made through this server.
+const Source = "mcp"
+
+// New builds an MCP server over reg. Run it with
+// srv.Run(ctx, &mcp.StdioTransport{}).
+func New(reg *tools.Registry, version string) *mcp.Server {
+	srv := mcp.NewServer(&mcp.Implementation{Name: "luka", Title: "Luka", Version: version}, &mcp.ServerOptions{
+		Instructions: "Luka keeps the owner's personal finances. Every figure comes from a tool: never add or estimate " +
+			"amounts yourself. Amounts are decimal strings. Writes need a unique idempotency_key; reuse it when retrying.",
+	})
+	for _, t := range reg.List() {
+		falseVal := false
+		srv.AddTool(&mcp.Tool{
+			Name:        t.Name,
+			Description: t.Description,
+			InputSchema: t.Input,
+			Annotations: &mcp.ToolAnnotations{
+				ReadOnlyHint:    t.Risk == tools.Read,
+				DestructiveHint: &falseVal,
+				IdempotentHint:  true,
+				OpenWorldHint:   &falseVal,
+			},
+		}, handler(reg, t.Name))
+	}
+	return srv
+}
+
+func handler(reg *tools.Registry, name string) mcp.ToolHandler {
+	return func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+		out, err := reg.Call(ctx, name, req.Params.Arguments, Source)
+		if err != nil {
+			return result(map[string]any{"error": tools.Describe(err)}, true)
+		}
+		return result(out, false)
+	}
+}
+
+func result(v any, isErr bool) (*mcp.CallToolResult, error) {
+	text, err := json.Marshal(v)
+	if err != nil {
+		return nil, err
+	}
+	// Structured content must be a JSON object; every tool returns one.
+	var obj map[string]any
+	if err := json.Unmarshal(text, &obj); err != nil {
+		return nil, err
+	}
+	return &mcp.CallToolResult{
+		Content:           []mcp.Content{&mcp.TextContent{Text: string(text)}},
+		StructuredContent: obj,
+		IsError:           isErr,
+	}, nil
+}
