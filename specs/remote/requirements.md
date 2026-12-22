@@ -54,7 +54,7 @@ Image `ghcr.io/rprecigapuentes/luka:<version>` (public, linux/amd64, uid 65532, 
 | R8.7 | WHEN the owner denies THE SYSTEM SHALL redirect with `error=access_denied`, `state` and `iss` | — |
 | R8.8 | IF the password is wrong THEN THE SYSTEM SHALL show the page again with a generic error and count the failure | — |
 | R8.9 | WHEN 10 failures happen within 15 minutes THE SYSTEM SHALL answer 429 to every password submission until the window passes, even with the right password | — |
-| R8.10 | THE SYSTEM SHALL verify the password against an argon2id hash in constant time and SHALL never store or compare plaintext | — |
+| R8.10 | THE SYSTEM SHALL verify the password against an argon2id hash in constant time and SHALL never store or compare plaintext | pass (unit) |
 | R8.11 | THE SYSTEM SHALL protect the form with a signed, expiring (10 minutes) token derived from `LUKA_SESSION_KEY`, and SHALL reject a tampered or expired one | — |
 
 ## R9. Tokens
@@ -73,7 +73,7 @@ Image `ghcr.io/rprecigapuentes/luka:<version>` (public, linux/amd64, uid 65532, 
 
 | ID | Criterion | Result |
 |---|---|---|
-| R10.1 | WHEN `luka hash-password` runs THE SYSTEM SHALL read the password twice without echo from the terminal (or one line from piped input), print only an argon2id hash and refuse an empty or mismatching password | — |
+| R10.1 | WHEN `luka hash-password` runs THE SYSTEM SHALL read the password twice without echo from the terminal (or one line from piped input), print only an argon2id hash and refuse an empty or mismatching password | pass (unit) |
 
 ## R11. End to end and packaging
 

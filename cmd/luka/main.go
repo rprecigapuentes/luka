@@ -2,6 +2,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -10,9 +11,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"time"
 
+	"golang.org/x/term"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/rprecigapuentes/luka/internal/auth"
 	"github.com/rprecigapuentes/luka/internal/export"
 	"github.com/rprecigapuentes/luka/internal/mcpserver"
 	"github.com/rprecigapuentes/luka/internal/service"
@@ -40,6 +45,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 0
 	case "mcp":
 		return runMCP(args[1:], stdin, stdout, stderr)
+	case "hash-password":
+		return runHashPassword(stdin, stdout, stderr)
 	case "export":
 		return runExport(args[1:], stderr)
 	case "import":
@@ -121,6 +128,7 @@ Commands:
             luka export [--db PATH] DIR
   import    Rebuild an empty database from such a directory
             luka import [--db PATH] DIR
+  hash-password  Read a password and print its argon2id hash (for LUKA_OWNER_PASSWORD_HASH)
   version   Print the version
   help      Show this help
 
@@ -216,4 +224,74 @@ func removeDB(path string) {
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		_ = os.Remove(path + suffix)
 	}
+}
+
+// confirmTwice reads a password twice and requires both to match.
+func confirmTwice(read func() (string, error)) (string, error) {
+	first, err := read()
+	if err != nil {
+		return "", err
+	}
+	second, err := read()
+	if err != nil {
+		return "", err
+	}
+	if first != second {
+		return "", errors.New("the two passwords differ")
+	}
+	if first == "" {
+		return "", errors.New("the password is empty")
+	}
+	return first, nil
+}
+
+// runHashPassword prints an argon2id hash of a password the owner types. On a
+// terminal it prompts twice without echo; with piped input it reads one line.
+// Only the hash goes to stdout.
+func runHashPassword(stdin io.Reader, stdout, stderr io.Writer) int {
+	var password string
+	var err error
+	if f, ok := stdin.(*os.File); ok && term.IsTerminal(int(f.Fd())) {
+		prompt := func(label string) func() (string, error) {
+			return func() (string, error) {
+				_, _ = fmt.Fprint(stderr, label)
+				b, err := term.ReadPassword(int(f.Fd()))
+				_, _ = fmt.Fprintln(stderr)
+				return string(b), err
+			}
+		}
+		first := prompt("Password: ")
+		second := prompt("Repeat: ")
+		calls := 0
+		password, err = confirmTwice(func() (string, error) {
+			calls++
+			if calls == 1 {
+				return first()
+			}
+			return second()
+		})
+	} else {
+		var line string
+		line, err = bufio.NewReader(stdin).ReadString('\n')
+		if errors.Is(err, io.EOF) && line != "" {
+			err = nil
+		}
+		password = strings.TrimRight(line, "\r\n")
+		if err == nil && password == "" {
+			err = errors.New("the password is empty")
+		}
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: hash-password: %v\n", err)
+		return 1
+	}
+	hash, err := auth.HashPassword(password)
+	if err != nil {
+		_, _ = fmt.Fprintf(stderr, "luka: hash-password: %v\n", err)
+		return 1
+	}
+	if _, err := fmt.Fprintln(stdout, hash); err != nil {
+		return 1
+	}
+	return 0
 }
