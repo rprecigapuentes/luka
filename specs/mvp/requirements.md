@@ -14,15 +14,15 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 
 | ID | Criterion | Result |
 |---|---|---|
-| R1.1 | WHEN an expense of COP 50,000 is recorded on an account holding COP 200,000 THE SYSTEM SHALL show a balance of COP 150,000 | — |
-| R1.2 | WHEN income of COP 1,000,000 is recorded on an empty account THE SYSTEM SHALL show a balance of COP 1,000,000 | — |
-| R1.3 | WHEN COP 100,000 moves between two own accounts THE SYSTEM SHALL leave the month's income and expense totals unchanged | — |
-| R1.4 | WHEN COP 300,000 is paid from a savings account to a credit card THE SYSTEM SHALL reduce both the savings balance and the card debt by COP 300,000 and count no expense | — |
-| R1.5 | WHEN a purchase is recorded on a credit card THE SYSTEM SHALL count it as an expense once and increase the card debt | — |
-| R1.6 | IF an amount is zero, negative or has more than two decimals THEN THE SYSTEM SHALL reject it | — |
-| R1.7 | IF a currency is not COP, USD or EUR, or differs from its account's currency, THEN THE SYSTEM SHALL reject it | — |
-| R1.8 | WHEN an account is created with an opening balance THE SYSTEM SHALL not count that balance as income or expense | — |
-| R1.9 | THE SYSTEM SHALL store and return amounts as exact decimals, never as floating point | — |
+| R1.1 | WHEN an expense of COP 50,000 is recorded on an account holding COP 200,000 THE SYSTEM SHALL show a balance of COP 150,000 | pass (unit) |
+| R1.2 | WHEN income of COP 1,000,000 is recorded on an empty account THE SYSTEM SHALL show a balance of COP 1,000,000 | pass (unit) |
+| R1.3 | WHEN COP 100,000 moves between two own accounts THE SYSTEM SHALL leave the month's income and expense totals unchanged | pass (unit) |
+| R1.4 | WHEN COP 300,000 is paid from a savings account to a credit card THE SYSTEM SHALL reduce both the savings balance and the card debt by COP 300,000 and count no expense | pass (unit) |
+| R1.5 | WHEN a purchase is recorded on a credit card THE SYSTEM SHALL count it as an expense once and increase the card debt | pass (unit) |
+| R1.6 | IF an amount is zero, negative or has more than two decimals THEN THE SYSTEM SHALL reject it | pass (unit) |
+| R1.7 | IF a currency is not COP, USD or EUR, or differs from its account's currency, THEN THE SYSTEM SHALL reject it | pass (unit) |
+| R1.8 | WHEN an account is created with an opening balance THE SYSTEM SHALL not count that balance as income or expense | pass (unit) |
+| R1.9 | THE SYSTEM SHALL store and return amounts as exact decimals, never as floating point | pass (unit) |
 | R1.10 | THE SYSTEM SHALL use `America/Bogota` to decide what "today" and "this week" are | — |
 
 ## R2. Corrections
@@ -30,8 +30,8 @@ the built-in agent, REST, the web app, remote MCP, multiple currencies in one to
 | ID | Criterion | Result |
 |---|---|---|
 | R2.1 | WHEN the same idempotency key is sent twice THE SYSTEM SHALL store one transaction and return it both times | — |
-| R2.2 | WHEN a transaction is voided THE SYSTEM SHALL exclude it from balances and totals | — |
-| R2.3 | WHEN a transaction is voided THE SYSTEM SHALL keep its row with the void date and reason | — |
+| R2.2 | WHEN a transaction is voided THE SYSTEM SHALL exclude it from balances and totals | pass (unit) |
+| R2.3 | WHEN a transaction is voided THE SYSTEM SHALL keep its row with the void date and reason | pass (unit) |
 | R2.4 | THE SYSTEM SHALL record the source (`mcp`, `cli`, `import`) of every write | — |
 
 ## R3. Weekly allowance

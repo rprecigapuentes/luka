@@ -21,13 +21,14 @@
 |---|---|
 | `accounts` | id, name, kind (`savings`, `cash`, `credit_card`, `loan`), currency, opening balance, opening date, archived_at |
 | `categories` | id, name, in_allowance (bool), archived_at |
-| `transactions` | id, date, kind (`expense`, `income`, `transfer`, `opening`), description, category_id, idempotency_key (unique), source, voided_at, void_reason, created_at |
+| `transactions` | id, date, kind (`expense`, `income`, `transfer`), description, category_id, idempotency_key (unique), source, voided_at, void_reason, created_at |
 | `entries` | id, transaction_id, account_id, amount (signed, minor units as integer), currency |
 | `allowance_rules` | id, amount, currency, week_start_day, starts_on, ends_on |
 | `schema_meta` | version |
 
-Every transaction's entries sum to zero per currency, except income and expenses, which balance
-against implicit income and expense accounts. A credit card or loan account holds a negative
+Opening balances live on the account, not in a transaction, so they never count as income or
+expense. A transfer's entries sum to zero; an expense has one negative entry and an income one
+positive entry, balanced against implicit income and expense accounts. A credit card or loan account holds a negative
 balance when money is owed. Net worth is the sum of all account balances.
 
 Amounts are stored as integer minor units (cents) in COP, USD and EUR, and travel as decimal
