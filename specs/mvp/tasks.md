@@ -6,7 +6,7 @@
 |---|---|---|
 | T0 | Approve this spec (done 2026-12-22) | — |
 | T1 | `internal/money` (done 2026-12-22; account-currency check of R1.7 moves to T2) | R1.6, R1.7, R1.9 |
-| T2 | `internal/ledger`: balances, transfers, card payments, voids | R1.1–R1.5, R1.8, R2.2, R2.3 |
+| T2 | `internal/ledger`: balances, transfers, card payments, voids (done 2026-12-22) | R1.1–R1.5, R1.8, R2.2, R2.3 |
 | T3 | `internal/store` (SQLite, migrations) and `internal/service` (validation, idempotency, source) | R2.1, R2.4, R5.3 |
 | T4 | Weekly allowance | R1.10, R3.1–R3.4 |
 | T5 | Tool registry and MCP server over stdio | R4.1–R4.5 |
