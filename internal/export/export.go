@@ -204,8 +204,9 @@ func Import(ctx context.Context, db *store.Store, dir string) error {
 	if err != nil {
 		return err
 	}
-	if m.SchemaVersion != version {
-		return fmt.Errorf("export: schema version %d, this luka reads %d", m.SchemaVersion, version)
+	// Older exports stay readable: later migrations only add tables the export does not carry.
+	if m.SchemaVersion > version || m.SchemaVersion < 1 {
+		return fmt.Errorf("export: schema version %d, this luka reads up to %d", m.SchemaVersion, version)
 	}
 	if empty, err := db.IsEmpty(ctx); err != nil {
 		return err
