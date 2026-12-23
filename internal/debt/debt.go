@@ -13,6 +13,7 @@ import (
 
 // Terms contains monetary amounts in integer minor units.
 type Terms struct {
+	ScheduleKind      string // Empty means french.
 	Principal         int64
 	Rate              Rate
 	Installments      int
@@ -33,6 +34,9 @@ type Installment struct {
 
 // Schedule generates at most 600 installments, rejecting non-amortizing terms.
 func Schedule(t Terms) ([]Installment, error) {
+	if t.ScheduleKind != "" && t.ScheduleKind != "french" {
+		return nil, fmt.Errorf("schedule_kind: unsupported kind")
+	}
 	if t.Principal <= 0 {
 		return nil, fmt.Errorf("principal: must be positive")
 	}
