@@ -148,7 +148,7 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 | R17.7 | WHEN `response_format` is `detailed` THE SYSTEM SHALL include notes, entries and foreign fields, still capped at 100 rows | tools: TestDetailedFormat | — |
 | R17.8 | WHEN rows are cut THE SYSTEM SHALL return `remaining` and a hint naming the filters that narrow the query, with totals over the whole filter | tools: TestTruncationNotice (int) | — |
 | R17.9 | WHEN a tool fails on input or a rule THE SYSTEM SHALL return `isError` with a structured `code`, `field` and `hint` | mcpserver: TestToolErrorShape | — |
-| R17.10 | THE SYSTEM SHALL expose at most 20 tools | tools: TestToolCountBudget | — |
+| R17.10 | THE SYSTEM SHALL expose at most 30 tools (raised from 20 on 2026-12-23 for the debts-investments tools) | tools: TestToolCountBudget | — |
 | R17.10b | THE SYSTEM SHALL keep each tool description under 600 characters | tools: TestDescriptionLength | — |
 | R17.11 | THE SYSTEM SHALL match the whole `tools/list` against `testdata/tools-golden.json` | mcpserver: TestToolsListGolden | — |
 | R17.12 | THE SYSTEM SHALL expose the tools `search_transactions`, `update_transaction`, `record_split`, `set_status`, `reconcile`, `spending_summary`, `changes_since`, `import_transactions` | tools: TestNewToolsRegistered | — |
