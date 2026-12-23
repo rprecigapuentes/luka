@@ -92,7 +92,7 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 | R21.13b | IF `void_transaction` is called on a transaction linked to a debt event, or on the origination transaction of an informal debt, THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to use `void_record` | service: TestVoidLinkedTransactionRejected (int) | — |
 | R21.13c | IF the event is not the latest non-voided event of its debt THEN THE SYSTEM SHALL reject voiding with `precondition_failed` | service: TestVoidOnlyLatestDebtEvent (int) | — |
 | R21.13d | WHEN voiding reopens principal on a closed debt THE SYSTEM SHALL clear `closed_on` | service: TestVoidReopensDebt (int) | — |
-| R21.14 | THE SYSTEM SHALL count an installment as paid when the cumulative principal paid reaches the cumulative scheduled principal through it, for `french` and `constant_principal` | debt: TestInstallmentsPaidByPrincipal | — |
+| R21.14 | THE SYSTEM SHALL count an installment as paid when the cumulative principal paid reaches the cumulative scheduled principal through it, for `french` | debt: TestInstallmentsPaidByPrincipal | — |
 | R21.11c | IF `record_debt_payment` is called with `prepayment` or `effect` THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field (prepayments are deferred, see Known limits) | service: TestPrepaymentFieldsRejected | — |
 | R21.14c | WHEN two partial payments together cover one installment THE SYSTEM SHALL count one installment paid | debt: TestPartialPaymentsOneInstallment | — |
 | R21.14d | THE SYSTEM SHALL derive next due date and installment amount from the first unpaid installment | debt: TestNextDue | — |
@@ -103,6 +103,10 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 | R21.22b | IF the `account` of an informal settlement is of kind `loan`, `credit_card`, `receivable` or `payable`, or its currency differs from the debt's, THEN THE SYSTEM SHALL reject with `invalid_argument` naming `account` | service: TestInformalSettlementAccountRules | — |
 | R21.23 | IF all four amounts of a payment are zero THEN THE SYSTEM SHALL reject with `invalid_argument` | service: TestZeroPaymentRejected | — |
 | R21.15 | WHEN payments have been recorded THE SYSTEM SHALL report interest paid to date and interest still to pay per debt | service: TestInterestPaidAndToPay (int) | — |
+| R21.15b | THE SYSTEM SHALL compute interest to pay as the total scheduled interest of the debt minus the interest paid by non-voided events, floored at zero, so a cost paid with zero principal is not counted again (vector: one installment of 100.00 at 10% `em`, interest 10.00 paid with principal 0.00: remaining principal 100.00, interest to pay 0.00, `total_owed` 100.00) | debt: TestInterestToPayNetsPaid | — |
+| R21.15c | THE SYSTEM SHALL compute `fees_to_pay` as the total scheduled insurance and fees minus the insurance and fees paid by non-voided events, floored at zero | debt: TestFeesToPayNetsPaid | — |
+| R21.15d | WHEN an event is voided THE SYSTEM SHALL recompute interest and fees to pay from the remaining non-voided events | service: TestCostsToPayAfterVoid (int) | — |
+| R21.15e | WHEN the remaining principal reaches zero THE SYSTEM SHALL close the debt and report zero interest and fees to pay even if scheduled costs exceed the costs paid (a documented limit) | service: TestClosedDebtIgnoresUnpaidCosts (int) | — |
 | R21.16 | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL record one event | service: TestPaymentIdempotent (int) | — |
 | R21.16d | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL return the first response | service: TestPaymentReplayReturnsFirstResponse (int) | — |
 | R21.16b | IF the key was used with different input THEN THE SYSTEM SHALL answer `idempotency_conflict` | service: TestPaymentKeyConflict (int) | — |
