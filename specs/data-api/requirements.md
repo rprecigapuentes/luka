@@ -80,7 +80,8 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 | R13.15c | IF any entry of the transaction is reconciled THEN THE SYSTEM SHALL allow changes to description, payee, notes and category | service: TestUpdateReconciledAllowsDescriptive (int) | — |
 | R13.16 | WHERE an entry has `foreign_amount`, `foreign_currency` and `fx_rate` THE SYSTEM SHALL store them as exact decimal strings | service: TestForeignFieldsStored (int) | — |
 | R13.17 | THE SYSTEM SHALL ignore foreign fields in every balance and total | ledger: TestForeignFieldsNotInBalances | — |
-| R13.18 | WHEN `search_transactions` is called with `text` THE SYSTEM SHALL match description, payee or notes case-insensitively, with at most 50 characters of search text | service: TestSearchText (int) | — |
+| R13.18 | WHEN `search_transactions` is called with `text` THE SYSTEM SHALL match description, payee or notes case-insensitively | service: TestSearchText (int) | — |
+| R13.18b | IF `text` exceeds 50 characters THEN THE SYSTEM SHALL reject with `too_large` | service: TestSearchTextLimit | — |
 | R13.19 | WHEN `search_transactions` is called with amount bounds, status, payee, category or account THE SYSTEM SHALL filter by each, ANDed | service: TestSearchFilters (int) | — |
 
 ## R14. Reconciliation
@@ -102,14 +103,14 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 | R15.2 | WHEN a tracked row changes THE SYSTEM SHALL bump the revision once per SQL transaction and stamp the row's `rev` | store: TestRevisionBumpedOncePerWrite (int) | — |
 | R15.3 | WHEN one write changes several rows THE SYSTEM SHALL log one `changes` row per row, ordered by `(rev, id)` | store: TestOneChangeRowPerRow (int) | — |
 | R15.4 | IF a write fails and rolls back THEN THE SYSTEM SHALL leave the revision and the log unchanged | store: TestRollbackKeepsRevision (int) | — |
-| R15.5 | WHEN `changes_since` is called with a revision THE SYSTEM SHALL return changes with a greater revision, at most 200 per page, in `(rev, id)` order | service: TestChangesSinceOrderAndBound (int) | — |
+| R15.5 | WHEN `changes_since` is called with a revision THE SYSTEM SHALL return changes (entity, entity id, action, `rev`) with a greater revision, at most 200 per page, in `(rev, id)` order | service: TestChangesSinceOrderAndBound (int) | — |
 | R15.5b | WHEN the first page is served THE SYSTEM SHALL fix a `watermark` equal to the current revision, return only changes up to it on every page, and give `next_cursor` while more remain | service: TestChangesWatermark (int) | — |
 | R15.5c | WHEN one revision's changes span two pages, or writes happen between pages THE SYSTEM SHALL lose no change up to the watermark and repeat none | service: TestChangesSpanningPagesAndConcurrentWrites (int) | — |
 | R15.8 | WHEN a client lists a resource THE SYSTEM SHALL return the `revision` read in the same SQL read transaction as the rows | service: TestListsReturnConsistentRevision (int) | — |
-| R15.9 | WHEN a client recovers from `snapshot_required` by listing every resource and then calling `changes_since` with the smallest `revision` it received THE SYSTEM SHALL let it reach the current state, applying a change only when its `rev` exceeds the row's `rev`, including with writes during the recovery | service: TestSnapshotThenChangesHandoff (int) | — |
+| R15.9 | WHEN a client recovers from `snapshot_required` by listing every resource and then calling `changes_since` with the smallest `revision` it received THE SYSTEM SHALL let it reach the current state by refetching each changed entity by id and keeping the copy with the higher `rev`, including with writes during the recovery and for a row whose sort key moved | service: TestSnapshotThenChangesHandoff (int) | — |
 | R15.5d | THE SYSTEM SHALL return `watermark` as the value clients pass as `since` next time, and only once the last page is served | service: TestChangesWatermarkOnLastPage (int) | — |
 | R15.6 | WHEN `changes_since` is called with a revision lower than the migration baseline THE SYSTEM SHALL answer `snapshot_required: true` | service: TestChangesBeforeBaseline (int) | — |
-| R15.7 | THE SYSTEM SHALL log for each change the source (`mcp`, `rest`, `cli`, `import`), the scope and before and after values of the changed fields only, never notes text or tokens | service: TestChangeLogMinimal (int) | — |
+| R15.7 | THE SYSTEM SHALL log for each change the source (`mcp`, `rest`, `cli`, `import`), the scope and before and after values of the changed fields only, never notes text or tokens (audit only; not returned by `changes_since`) | service: TestChangeLogMinimal (int) | — |
 
 ## R16. Import and reports
 
@@ -117,7 +118,8 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 |---|---|---|---|
 | R16.1 | IF `import_transactions` holds more than 500 rows or more than 1 MiB THEN THE SYSTEM SHALL reject with `too_large` before any preview | service: TestImportLimits | — |
 | R16.2 | WHEN `import_transactions` is called without `confirm_token` THE SYSTEM SHALL write no ledger row, revision or change-log row | service: TestImportPreviewWritesNoLedger (int) |
-| R16.2b | WHEN a preview is made THE SYSTEM SHALL return counts, duplicates, the first 10 rows and a token, and store only the token's hash row | service: TestImportPreviewResult (int) | — |
+| R16.2b | WHEN a preview is made THE SYSTEM SHALL return counts, duplicates, the first 10 rows and a token | service: TestImportPreviewResult (int) | — |
+| R16.2c | WHEN a preview is made THE SYSTEM SHALL store only the token's hash row beyond what a read stores | service: TestImportPreviewStoresOnlyTokenHash (int) | — |
 | R16.3 | THE SYSTEM SHALL store only the SHA-256 of the token, bound to the input hash and the caller's scope, valid 5 minutes | store: TestPreviewTokenStoredHashed (int) | — |
 | R16.4 | WHEN called with a valid token and identical input THE SYSTEM SHALL write every non-duplicate row with one import batch id, consuming the token in the same SQL transaction | service: TestImportCommit (int) | — |
 | R16.5 | IF the token is expired, already used, issued to another scope, or the input differs THEN THE SYSTEM SHALL write nothing and return `precondition_failed` with the reason | service: TestImportTokenRejections (int) | — |
@@ -149,7 +151,8 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 | R17.12 | THE SYSTEM SHALL expose the tools `search_transactions`, `update_transaction`, `record_split`, `set_status`, `reconcile`, `spending_summary`, `changes_since`, `import_transactions` | tools: TestNewToolsRegistered | — |
 | R17.13 | WHILE write tools are disabled (local without `--write`, or a token with only `luka:read`) THE SYSTEM SHALL not list them | mcpserver: TestReadOnlyHidesWriteTools | — |
 | R17.13b | WHILE write tools are disabled THE SYSTEM SHALL reject a direct call to any of them | mcpserver: TestReadOnlyRejectsWriteCalls | — |
-| R17.14 | THE SYSTEM SHALL expose one guide resource and the prompts `weekly_check` and `month_close` | mcpserver: TestResourceAndPrompts | — |
+| R17.14 | THE SYSTEM SHALL expose one guide resource | mcpserver: TestGuideResource | — |
+| R17.14a | THE SYSTEM SHALL expose the prompts `weekly_check` and `month_close` | mcpserver: TestPrompts | — |
 | R17.14b | THE SYSTEM SHALL have no tool whose input refers to the resource or the prompts | tools: TestToolsIndependentOfPrompts | — |
 | R17.15 | WHEN `record_split` or `import_transactions` is called without `idempotency_key` THE SYSTEM SHALL reject it naming the field | tools: TestNewWritesRequireKey | — |
 
@@ -186,7 +189,8 @@ stored only as a SHA-256 hash, revocable by `luka token revoke`. OAuth tokens fo
 | R18.19 | WHEN a PAT sends more than 600 requests in a minute THE SYSTEM SHALL answer 429 with `Retry-After` for that PAT | api: TestRateLimitPerPAT | — |
 | R18.19b | WHEN one PAT is limited THE SYSTEM SHALL keep serving another | api: TestRateLimitIsolation | — |
 | R18.19d | WHEN the minute passes THE SYSTEM SHALL serve a limited PAT again | api: TestRateLimitRecovery | — |
-| R18.19c | WHEN more than 60 requests with invalid or missing tokens arrive in a minute THE SYSTEM SHALL answer 429 to unauthenticated requests before any token lookup | api: TestPreAuthFloodBound | — |
+| R18.19c | WHEN more than 60 requests with invalid or missing tokens arrive in a minute THE SYSTEM SHALL answer 429 to further requests whose token lookup fails | api: TestFailedAuthFloodBound | — |
+| R18.19e | WHILE failed-auth requests are being limited THE SYSTEM SHALL keep serving requests with a valid PAT | api: TestValidPATServedDuringFlood | — |
 | R18.20 | THE SYSTEM SHALL abandon a request after 10 seconds and answer 503 `timeout` | api: TestDeadlineAnswers503 (int) | — |
 | R18.20b | WHEN a request is abandoned THE SYSTEM SHALL leave no partial write | api: TestDeadlineNoPartialWrite (int) | — |
 | R18.21 | THE SYSTEM SHALL send `Cache-Control: no-store` on every `/v1` response | api: TestNoStore | — |
