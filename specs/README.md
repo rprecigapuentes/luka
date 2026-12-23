@@ -14,6 +14,7 @@ a design, and tasks. A spec moves from `draft` to `approved` before its code sta
 | 7. Remote MCP with OAuth | [remote/](remote/requirements.md) | approved |
 | 9. Debts: french loans, card plans, informal debts, queries (before the rest of phase 8; prepayments, constant_principal and simulation deferred to 9b) | [debts/](debts/requirements.md) | approved |
 | 10. Bills and recurring obligations (owner priority 2026-12-23: stop paying late fees; before the rest of debts) | [bills/](bills/requirements.md) | approved |
+| 12. Personal backup of the database onto the owner's PCs (before bills BL-T2) | [backup/](backup/requirements.md) | draft |
 | 11. Investments (after debts; ADR 0006 and benchmark §5 drafted, spec not started) | — | not started |
 | 8. Data model, HTTP API and MCP redesign | [data-api/](data-api/requirements.md) | approved (auditor spec mode PASS, 2026-12-23; owner questions open, defaults in force) |
 

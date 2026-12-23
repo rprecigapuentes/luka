@@ -11,11 +11,11 @@ Each task is one PR: tests first (red), implementation, green, auditor in code m
 | Task | Work | Criteria | Specific DoD | Result |
 |---|---|---|---|---|
 | BK-T1 | This spec; auditor spec mode PASS | process | Verdict in the overnight report | in progress |
-| BK-T2 | Export manifest checksums, import verification, one-snapshot export | R34.2, R34.3, R34.3b, R34.3c, R34.5 | Existing export tests unchanged | — |
-| BK-T3 | `export` scope: migration, `luka token create/revoke`, bearer middleware, `GET /v1/export`, headers, rate limit | R34.1, R34.4, R34.6–R34.12 (including R34.7b) | Concurrency test with `-race` | — |
-| BK-T4 | `internal/backup` and `luka backup pull`: download, hash and manifest checks, round trip, atomic rename, lock | R35.1–R35.9 | Fake server; killed-process test | — |
-| BK-T5 | Retention, `luka backup status`, `state.json` | R36.1–R36.7 | Clock injection | — |
-| BK-T6 | Acknowledgement endpoint, `backup_acks`, `served_exports`, client ack | R37.1–R37.2c | Forged-hash test | — |
-| BK-T7 | Dotfiles card (repository `40-dotfiles`, branch and PR): stow package, units, notifier, checks, README and `SYSTEMD.md` | R38.1–R38.9 | `systemd-analyze` clean; notifier test against a fake server | — |
-| BK-T8 | Restore runbook and its test; final gate: every criterion run and recorded, final auditor in code mode | R39.1–R39.5, all | Result column complete | — |
-| BK-T9 | Stale-copy line in the reminder message (needs bills BL-T8) | R37.3–R37.3d | Fake ntfy server | blocked until BL-T8 |
+| BK-T2 | Archive writer, `checksums.json`, import verification, one-snapshot export | R34.2, R34.2b, R34.3–R34.3d, R34.5 | Existing export tests unchanged; old-importer test | — |
+| BK-T3 | `api_tokens` rebuild migration, `luka token create/list/revoke`, bearer middleware, `GET /v1/export`, headers, rate limits | R34.1, R34.4, R34.6–R34.11 (including R34.6b, R34.7–R34.7g, R34.10b, R34.11b) | Failure injection per phase; concurrency test with `-race` | — |
+| BK-T4 | `internal/backup` and `luka backup pull`: download, hash and manifest checks, round trip, atomic rename, flock, version and regression guards | R35.1–R35.11 (including R35.1f, R35.1g, R35.3c, R35.3d, R35.5c) | Fake server; killed-process test | — |
+| BK-T5 | Retention, `luka backup status`, `state.json` | R36.1–R36.7 (including R36.6b) | Clock injection | — |
+| BK-T6 | Acknowledgement endpoint, `backup_acks`, `served_exports`, client ack | R37.0–R37.2f | Forged-hash test; receipt time | — |
+| BK-T7 | Dotfiles card (repository `40-dotfiles`, branch and PR): stow package, units, notifier, checks, README and `SYSTEMD.md` | R38.1–R38.10 | `systemd-analyze` clean; notifier test against a fake server | — |
+| BK-T8 | Stale-copy line in the reminder message (needs bills BL-T8) | R37.3–R37.3e | Fake ntfy server | blocked until BL-T8 |
+| BK-T9 | Restore runbook and its test; final gate: every criterion run and recorded, final auditor in code mode | R39.1–R39.5, all | Result column complete | — |
