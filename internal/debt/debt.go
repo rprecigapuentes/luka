@@ -3,6 +3,7 @@ package debt
 
 import (
 	"fmt"
+	"math"
 	"math/big"
 	"sort"
 	"time"
@@ -79,6 +80,11 @@ func Schedule(t Terms) ([]Installment, error) {
 		return nil, fmt.Errorf("installments: zero principal per period")
 	}
 	pm.Quo(pm, big.NewRat(1000, 1))
+	insuranceField := "insurance_fixed"
+	if t.InsuranceKind == "per_mille_balance" {
+		insuranceField = "insurance_per_mille"
+	}
+	interestSum, insuranceSum, feeSum := new(big.Int), new(big.Int), new(big.Int)
 	balance := t.Principal
 	out := make([]Installment, 0, t.Installments)
 	for k := 0; k < t.Installments; k++ {
@@ -97,8 +103,26 @@ func Schedule(t Terms) ([]Installment, error) {
 		total := new(big.Int).Add(principal, interest)
 		total.Add(total, insurance)
 		total.Add(total, big.NewInt(t.Fee))
-		if !interest.IsInt64() || !insurance.IsInt64() || !total.IsInt64() {
-			return nil, fmt.Errorf("installments: amount overflows minor units")
+		interestSum.Add(interestSum, interest)
+		insuranceSum.Add(insuranceSum, insurance)
+		feeSum.Add(feeSum, big.NewInt(t.Fee))
+		// Non-negative components are bounded by the aggregate check below.
+		if !total.IsInt64() {
+			field := "principal"
+			subtotal := new(big.Int).Set(principal)
+			for _, cost := range []struct {
+				field  string
+				amount *big.Int
+			}{
+				{"rate", interest}, {insuranceField, insurance}, {"fee", big.NewInt(t.Fee)},
+			} {
+				subtotal.Add(subtotal, cost.amount)
+				if !subtotal.IsInt64() {
+					field = cost.field
+					break
+				}
+			}
+			return nil, fmt.Errorf("%s: amount overflows minor units", field)
 		}
 		balance -= principal.Int64()
 		month := time.Date(first.Year(), first.Month()+time.Month(k), 1, 0, 0, 0, 0, time.UTC)
@@ -106,6 +130,20 @@ func Schedule(t Terms) ([]Installment, error) {
 		day := min(t.DueDay, last)
 		due := time.Date(month.Year(), month.Month(), day, 0, 0, 0, 0, time.UTC)
 		out = append(out, Installment{N: k + 1, Due: due.Format("2006-01-02"), Principal: principal.Int64(), Interest: interest.Int64(), Insurance: insurance.Int64(), Fee: t.Fee, Total: total.Int64(), Balance: balance})
+	}
+	// Check the full payment total as well as each cost category. Adding
+	// categories in order identifies the terms that exceed the int64 budget.
+	aggregate := big.NewInt(t.Principal)
+	for _, cost := range []struct {
+		field  string
+		amount *big.Int
+	}{
+		{"rate", interestSum}, {insuranceField, insuranceSum}, {"fee", feeSum},
+	} {
+		aggregate.Add(aggregate, cost.amount)
+		if !aggregate.IsInt64() {
+			return nil, fmt.Errorf("%s: schedule total overflows minor units", cost.field)
+		}
 	}
 	return out, nil
 }
@@ -137,21 +175,27 @@ func Replay(s []Installment, events []Event) State {
 	})
 	st := State{Remaining: len(s)}
 	for _, v := range s {
-		st.RemainingPrincipal += v.Principal
-		st.InterestToPay += v.Interest
-		st.FeesToPay += v.Insurance + v.Fee
+		st.RemainingPrincipal = addNonNegative(st.RemainingPrincipal, v.Principal)
+		st.InterestToPay = addNonNegative(st.InterestToPay, v.Interest)
+		st.FeesToPay = addNonNegative(st.FeesToPay, v.Insurance)
+		st.FeesToPay = addNonNegative(st.FeesToPay, v.Fee)
 	}
+	credit := new(big.Int)
 	for _, e := range ordered {
-		st.Credit += e.Principal
+		credit.Add(credit, big.NewInt(e.Principal))
 		st.RemainingPrincipal = max(0, st.RemainingPrincipal-e.Principal)
 		st.InterestToPay = max(0, st.InterestToPay-e.Interest)
 		// Subtract separately to avoid overflowing when both paid amounts are large.
 		st.FeesToPay = max(0, st.FeesToPay-e.Insurance)
 		st.FeesToPay = max(0, st.FeesToPay-e.Fees)
-		for st.Paid < len(s) && st.Credit >= s[st.Paid].Principal {
-			st.Credit -= s[st.Paid].Principal
+		for st.Paid < len(s) && credit.Cmp(big.NewInt(s[st.Paid].Principal)) >= 0 {
+			credit.Sub(credit, big.NewInt(s[st.Paid].Principal))
 			st.Paid++
 		}
+	}
+	st.Credit = math.MaxInt64
+	if credit.IsInt64() {
+		st.Credit = credit.Int64()
 	}
 	st.Remaining = len(s) - st.Paid
 	if st.RemainingPrincipal == 0 {
@@ -162,4 +206,13 @@ func Replay(s []Installment, events []Event) State {
 		st.Next = &next
 	}
 	return st
+}
+
+// addNonNegative checks sums defensively even for schedules not made by Schedule.
+// Replay has no error result, so unrepresentable amounts saturate at MaxInt64.
+func addNonNegative(a, b int64) int64 {
+	if a > math.MaxInt64-b {
+		return math.MaxInt64
+	}
+	return a + b
 }
