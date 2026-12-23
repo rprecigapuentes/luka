@@ -22,9 +22,9 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 - **No floats for money.** Money is integer minor units, decimal strings in major units at interfaces (`"90000.00"`); an interface amount with more than two decimals is rejected with `invalid_argument`, for every currency including COP, as the existing money model does, and never rounded (R28.19); internal computations round half-even.
 - Dates are `YYYY-MM-DD` in the service location (America/Bogota by default); "today" is the service clock's local date.
 - Every new write tool takes an `idempotency_key`; keys, hashes and the original response live in `idempotency_records` (migration 0004) in the same SQL transaction as the write.
-- Every row written stores its origin in `source`. Corrections never delete: payments get `voided_at`.
+- Every row written by a tool stores its origin in `source` (the reminder-state singleton, written only by the job, is exempt). Corrections never delete: payments get `voided_at`.
 - Free text is data; no tool acts on it. Limits: names, payees 200 characters, notes 2,000.
-- The new tables carry `rev` (default 0) and are not tracked entities of the data-api change log.
+- `obligations` and `obligation_payments` carry `rev` (default 0) and are not tracked entities of the data-api change log.
 - Each criterion is one verifiable behavior with a named test; `(int)` marks an integration test on a SQLite file.
 
 ## R26. Schema and migration 0005
@@ -199,7 +199,8 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | ID | Criterion | Test | Result |
 |---|---|---|---|
 | R33.1 | WHEN both `LUKA_NTFY_URL` (the full topic URL) and `LUKA_NTFY_TOKEN` are set THE SYSTEM SHALL enable reminders | reminder: TestEnabledWithBothVars | — |
-| R33.2 | IF either variable is unset THEN THE SYSTEM SHALL send nothing and log once at startup that reminders are off | reminder: TestDisabledLogsOnce | — |
+| R33.2 | IF either variable is unset THEN THE SYSTEM SHALL send nothing | reminder: TestDisabledSendsNothing | — |
+| R33.2b | IF either variable is unset THEN THE SYSTEM SHALL log once at startup that reminders are off | reminder: TestDisabledLogsOnce | — |
 | R33.3 | THE SYSTEM SHALL read the send time from `LUKA_REMINDER_TIME` (`HH:MM`, default `07:00`) in the service location | reminder: TestSendTimeConfig | — |
 | R33.3b | IF `LUKA_REMINDER_TIME` is malformed THEN THE SYSTEM SHALL log the error, keep reminders off and keep serving | reminder: TestMalformedTimeKeepsServing | — |
 | R33.4 | WHEN the local time reaches the send time and the day has not been handled THE SYSTEM SHALL publish one message with the items due today, overdue and due in the next 3 days | reminder: TestPublishesDailyMessage | — |
@@ -210,11 +211,17 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R33.6 | WHEN a day has been handled (message sent, or nothing to report) THE SYSTEM SHALL store `last_run_on` in the database | reminder: TestStoresLastRunOn (int) | — |
 | R33.6b | WHEN the process restarts on a handled day THE SYSTEM SHALL NOT send again | reminder: TestNoResendAfterRestart (int) | — |
 | R33.6c | WHEN the process starts after the send time on an unhandled day THE SYSTEM SHALL send once | reminder: TestCatchUpSendsOnce (int) | — |
-| R33.7 | IF the publish fails or answers a non-2xx status THEN THE SYSTEM SHALL log it, leave the day unhandled, store the attempt (`attempt_day`, `attempts`, `next_attempt_at` = now + 15 minutes) and retry no earlier than that, at most 4 attempts a day | reminder: TestFailureRetriesBounded (int) | — |
+| R33.7 | IF the publish fails or answers a non-2xx status THEN THE SYSTEM SHALL log it | reminder: TestFailureLogged | — |
+| R33.7e | IF the publish fails THEN THE SYSTEM SHALL leave the day unhandled | reminder: TestFailureLeavesDayUnhandled (int) | — |
+| R33.7f | IF the publish fails THEN THE SYSTEM SHALL store `attempt_day`, `attempts` and `next_attempt_at` = now + 15 minutes | reminder: TestFailureStoresAttemptState (int) | — |
+| R33.7g | THE SYSTEM SHALL NOT retry before `next_attempt_at` | reminder: TestNoRetryBeforeNextAttempt (int) | — |
+| R33.7h | THE SYSTEM SHALL NOT make more than 4 attempts in a day | reminder: TestAttemptCapPerDay (int) | — |
 | R33.7c | WHEN the process restarts after failed attempts THE SYSTEM SHALL honor the stored `next_attempt_at` and attempt count, so a restart neither publishes within 15 minutes of a failure nor resets the daily limit | reminder: TestRetryBoundSurvivesRestart (int) | — |
 | R33.7d | WHEN a new day starts THE SYSTEM SHALL reset the attempt count | reminder: TestAttemptsResetNextDay (int) | — |
 | R33.7b | IF publishing fails or panics THEN `luka serve` SHALL keep running | reminder: TestFailureNeverStopsServe | — |
-| R33.8 | THE SYSTEM SHALL send the token only as `Authorization: Bearer`, never log it and log the topic URL's host only | reminder: TestTokenNotLogged | — |
+| R33.8 | THE SYSTEM SHALL send the token only as an `Authorization: Bearer` header | reminder: TestTokenOnlyInAuthorizationHeader | — |
+| R33.8b | THE SYSTEM SHALL NOT write the token to any log | reminder: TestTokenNotLogged | — |
+| R33.8c | THE SYSTEM SHALL log the topic URL's host only | reminder: TestLogsHostOnly | — |
 | R33.9 | THE SYSTEM SHALL POST the message as UTF-8 text with an ASCII `Title` and priority 4 when anything is overdue, 3 otherwise, with a 10-second timeout | reminder: TestRequestShape | — |
 | R33.10 | WHEN the message would exceed 4,000 bytes THE SYSTEM SHALL cut it at an item boundary and end with the count of items left out | reminder: TestMessageTruncation | — |
 | R33.11 | THE SYSTEM SHALL create no transaction when sending reminders | reminder: TestReminderWritesNoTransactions (int) | — |
