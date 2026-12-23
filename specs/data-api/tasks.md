@@ -31,4 +31,4 @@ in the criteria table. Order is the dependency order; a task needs the previous 
 
 ## Overnight state
 
-Kept in `docs/research/overnight-report-2026-12-23.md`.
+Kept in `docs/research/overnight-report-2026-12-23.md`. State: D-T1 and D-T2 done (PR #17, #18). D-T3 onward paused by the owner's decision to do debts first (specs/debts).

@@ -22,4 +22,4 @@ Each task is one PR: tests first (red), implementation, green, `auditor` in code
 
 ## Overnight state
 
-Kept in `docs/research/overnight-report-2026-12-23.md`.
+Kept in `docs/research/overnight-report-2026-12-23.md`. State: DB-T1 in progress; the spec is **draft**, last audit round 7 (0 blockers, 5 majors, all addressed in this text), round 8 pending until an auditor has quota.
