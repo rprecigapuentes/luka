@@ -20,7 +20,7 @@ in the criteria table. Order is the dependency order; a task needs the previous 
 | D-T5 | `update_transaction`, `set_status`, payee, notes, field limits, foreign fields | R13.11–R13.17 | Edits to transactions linked to a debt event or a non-voided card plan are rejected with `precondition_failed` (debts R21.13b, R21.18) | — |
 | D-T6 | Category tree; `search_transactions` | R13.9, R13.10, R13.18, R13.19 | Search bounded by index (query plan test) | — |
 | D-T7 | Reconciliation: `reconcile` tool, assertions in `balances` | R14.1–R14.5 | | — |
-| D-T8 | `import_transactions` preview and commit, token storage, duplicates, `luka void-batch` | R16.1–R16.9 | Concurrent token test with `-race` | — |
+| D-T8 | `import_transactions` preview and commit, token storage, duplicates, `luka void-batch` | R16.1–R16.9 | Concurrent token test with `-race`; void-batch applies the same linked-purchase guard as `void_transaction` (debts R22.2d) | — |
 | D-T9 | `spending_summary` | R16.10, R16.11 | | — |
 | D-T10 | MCP cross-cutting: annotations, `outputSchema`, structured content, concise and detailed, truncation notice, error shape, tool budget, golden file, resource and prompts, read-only denial | R17.1–R17.14 | `tools-golden.json` committed | — |
 | D-T11 | PATs (`luka token`), `/v1` middleware, limits, headers, problem errors, scopes | R18.1–R18.6, R18.15–R18.21b, R18.19b, R18.19c | | — |

@@ -136,6 +136,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R22.2 | WHEN a card plan is created THE SYSTEM SHALL take the principal from the purchase amount unless a smaller financed amount is given | service: TestCardPlanPrincipal (int) | — |
 | R22.2b | IF a financed amount exceeds the purchase amount THEN THE SYSTEM SHALL reject with `invalid_argument` naming `principal` | service: TestCardPlanPrincipalCeiling (int) | — |
 | R22.2c | IF the principals of the non-voided plans on one purchase would exceed its amount THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestPlansOnOnePurchaseCeiling (int) | — |
+| R22.2d | IF a batch void (data-api R16.9) contains a transaction that is the purchase of a non-voided card plan THEN THE SYSTEM SHALL reject the whole batch with `precondition_failed` and void nothing | service: TestVoidBatchRejectsActiveCardPlanPurchase (int) | — |
 | R22.3 | WHEN two plans exist on one card THE SYSTEM SHALL track each with its own rate, count and remaining installments | service: TestTwoPlansOneCard (int) | — |
 | R22.4 | WHEN a plan has rate zero THE SYSTEM SHALL schedule installments equal except for the residual on the last | service: TestCardPlanZeroRate (int) | — |
 | R22.5 | WHEN `record_debt` has kind `informal` THE SYSTEM SHALL require a counterparty name and a `direction` of `i_owe` or `owed_to_me` | service: TestInformalDebt (int) | — |
@@ -156,7 +157,8 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R23.2c | THE SYSTEM SHALL report `total_owed` as remaining principal plus interest to pay, and remaining insurance and fees separately as `fees_to_pay` | service: TestTotalOwedDefinition (int) | — |
 | R23.3 | WHEN `simulate_payoff` is called with an extra monthly amount THE SYSTEM SHALL return the new payoff date and total interest, and the interest saved against the current plan | service: TestSimulatePayoffExtra (int) | — |
 | R23.1b | WHEN `debts_summary` is called THE SYSTEM SHALL list per counterparty and currency the net of `i_owe` and `owed_to_me` informal principal with its direction | service: TestCounterpartyBalancesInSummary (int) | — |
-| R23.1c | THE SYSTEM SHALL exclude informal debts from `simulate_payoff`, and an informal debt id in `debt_ids` SHALL be rejected with `invalid_argument` naming `debt_ids` | service: TestInformalExcludedFromPayoff (int) | — |
+| R23.1c | THE SYSTEM SHALL exclude informal debts from `simulate_payoff` when `debt_ids` is omitted | service: TestInformalExcludedFromPayoff (int) | — |
+| R23.1e | IF an informal debt id is in `debt_ids` THEN `simulate_payoff` SHALL reject with `invalid_argument` naming `debt_ids` | service: TestInformalIdRejectedInPayoff (int) | — |
 | R23.1d | THE SYSTEM SHALL exclude `owed_to_me` informal debts from the owed totals of `debts_summary` | service: TestOwedToMeExcludedFromOwedTotals (int) | — |
 | R23.3b | IF the selected debts have different currencies THEN `simulate_payoff` SHALL reject with `invalid_argument` naming `debt_ids` | service: TestSimulateMixedCurrenciesRejected | — |
 | R23.4 | WHEN `simulate_payoff` is called with `prepayment` (a `debt_id`, an amount and an `effect`) THE SYSTEM SHALL apply it in the first month and return the new payoff date, total interest and interest saved | service: TestSimulatePayoffPrepayment (int) | — |
@@ -166,7 +168,9 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R23.6b | IF `budget` is below the sum of the scheduled installment totals THEN THE SYSTEM SHALL reject with `invalid_argument` naming `budget` | debt: TestBudgetBelowInstallments | — |
 | R23.6c | WHEN the surplus exceeds the target debt's remaining principal THE SYSTEM SHALL cap the extra at that remaining principal and give the rest to the next debt in strategy order within the same month | debt: TestSurplusCapAndRedistribute | — |
 | R23.6d | WHEN cash remains after every debt is cleared THE SYSTEM SHALL report it as `unused_cash` | debt: TestUnusedCashReported | — |
-| R23.6e | IF both `budget` and `extra_monthly` are given THEN THE SYSTEM SHALL reject with `invalid_argument` naming `extra_monthly`; `strategy` defaults to `avalanche` | service: TestBudgetExtraExclusive | — |
+| R23.6e | IF both `budget` and `extra_monthly` are given THEN THE SYSTEM SHALL reject with `invalid_argument` naming `extra_monthly` | service: TestBudgetExtraExclusive | — |
+| R23.6g | WHEN `strategy` is omitted THE SYSTEM SHALL use `avalanche` | debt: TestStrategyDefaultsToAvalanche | — |
+| R23.6f | WHEN a debt has partial-payment credit THE SYSTEM SHALL start the simulation with the first scheduled principal reduced by that credit and cap every scheduled principal at the remaining principal, conserving principal (vector: zero-rate 100, two installments of 50, existing payment 25, budget 50) | debt: TestSimulatePartialPaymentCredit | — |
 | R23.7 | IF a simulation would exceed 600 months THEN THE SYSTEM SHALL stop and say the debt is not paid off within that horizon | debt: TestSimulationHorizon | — |
 
 ## R24. MCP tools
