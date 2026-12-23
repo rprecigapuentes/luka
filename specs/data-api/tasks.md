@@ -16,7 +16,7 @@ in the criteria table. Order is the dependency order; a task needs the previous 
 | D-T1 | Benchmark, ADRs, this spec; auditor spec mode PASS without blocker or major | process | Verdict recorded in `docs/research/overnight-report-2026-12-23.md` | in progress |
 | D-T2 | Migration 0004 with the rebuild procedure, version-3 fixture, failure injection, **export format 2** reading format 1 | R12.1–R12.13 | Full-field round trip (R12.10); the legacy tool schema file `tools-v1.json` and `legacy-calls.json` committed from the unchanged build | — |
 | D-T3 | Domain and service: category on entry, `record_split` tool, status, `pending` and `available`, allowance counts pending, transitions | R13.1–R13.8, R17.15 | Existing service tests pass unchanged | — |
-| D-T4 | Revision counter, change log, `changes_since` service and tool | R15.1–R15.10 | Rollback test | — |
+| D-T4 | Revision counter, change log, `changes_since` service and tool | R15.1–R15.11 | Rollback test | — |
 | D-T5 | `update_transaction`, `set_status`, payee, notes, field limits, foreign fields | R13.11–R13.17 | | — |
 | D-T6 | Category tree; `search_transactions` | R13.9, R13.10, R13.18, R13.19 | Search bounded by index (query plan test) | — |
 | D-T7 | Reconciliation: `reconcile` tool, assertions in `balances` | R14.1–R14.5 | | — |
