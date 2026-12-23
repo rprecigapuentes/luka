@@ -44,3 +44,7 @@ See the lists at the end of `specs/data-api/requirements.md` (merge `record_*` t
 ## Update 2026-12-23 evening
 
 Debts spec approved: spec-mode auditor PASS in round 15 (0 blockers, 0 majors, 3 minors; two fixed, atomic-criterion splitting left). Scope cut to french loans, card plans, informal debts as transfers to shared receivable/payable accounts, and queries; prepayments, constant_principal and simulate_payoff are deferred to DB-T8 (`specs/debts/deferred.md`).
+
+## Update 2026-12-23, late evening
+
+Merged: PR 20 (debts DB-T2, code audit PASS pass 3), PR 21 (bills spec, approved), PR 22 (backup spec, approved). Auditors: codex and Gemini ran out of quota; from the afternoon the spec audits were run by `claude-sonnet-5-5` in fresh context (bills round 8 PASS, backup round 4 PASS). Stopped at 89 % of the 5-hour Claude window. Next: backup BK-T2 onward, then bills BL-T2, then debts DB-T3. Open questions are at the end of each requirements file; new ones: encryption of the backup copies (age), a PC off for weeks, the tool budget (31 of 30 once data-api's tools land), national holidays, other reminder channels.

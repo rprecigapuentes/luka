@@ -19,3 +19,9 @@ Each task is one PR: tests first (red), implementation, green, auditor in code m
 | BK-T7 | Dotfiles card (repository `40-dotfiles`, branch and PR): stow package, units, notifier, checks, README and `SYSTEMD.md` | R38.1–R38.10 (including R38.5b) | `systemd-analyze` clean; notifier test against a fake server | — |
 | BK-T8 | Stale-copy line in the reminder message (needs bills BL-T8) | R37.3–R37.3e | Fake ntfy server; amends bills R33.5 (nothing to report excludes the stale line); closes with BL-T8, outside BK-T9's gate | blocked until BL-T8 |
 | BK-T9 | Restore runbook and its test; final gate: every criterion except BK-T8's (R37.3–R37.3e) run and recorded, final auditor in code mode | R39.1–R39.5, all except R37.3–R37.3e | Result column complete | — |
+
+## State at 2026-12-23 evening (quota stop at 89 % of the 5-hour window)
+
+- BK-T1 done: spec approved by the Claude spec-mode auditor (claude-sonnet-5-5), round 4 PASS (rounds 1-3 FAIL, addressed). Merged in PR 22. No code written yet.
+- Next card: BK-T2 (archive writer and `checksums.json`), tests first; implementers are Sonnet subagents, one per file set. BK-T7 is a separate commit and PR in `~/github/rprec/40-dotfiles`.
+- Remember when starting BK-T3: generalize the store's migration procedure from version 4 to the new version; renumber the bills (0005) and debts (0006) migrations text by one at the start of their tasks if backup lands first.
