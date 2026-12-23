@@ -198,8 +198,7 @@ Everything below is a decision for the spec in `specs/data-api/` (next PR); the 
 
 ### HTTP API ([ADR 0003](../adr/0003-http-api.md))
 
-Add a REST/JSON API under `/v1` in `luka serve`, next to `/mcp`, behind the **same OAuth tokens and
-scopes**, built on the same service layer so the two cannot drift.
+Add a REST/JSON API under `/v1` in `luka serve`, next to `/mcp`, with its own **personal access tokens** (OAuth tokens for `/mcp` keep their audience), built on the same service layer so the two cannot drift.
 
 | Adopt | From | Why |
 |---|---|---|
@@ -208,7 +207,7 @@ scopes**, built on the same service layer so the two cannot drift.
 | `Idempotency-Key` header and `external_id` on writes | YNAB, Actual | Safe retries and safe re-imports |
 | Problem-style error body with a stable `code`, the offending `field`, a human `detail` and a `hint` | Plaid, RFC 9457 | Callers (and agents) branch on `code`, never on prose |
 | Money as `{amount:"35000.00", currency:"COP"}` strings, **entry amounts signed from the account's point of view** (money in is positive, a debt is negative), documented once | UK OB, Luka today | Avoids the sign confusion every other API suffers from |
-| OpenAPI 3.1 document generated from the registry | Architecture doc | Contract tests |
+| OpenAPI 3.1 document, hand-written, embedded and drift-tested | Architecture doc | Contract tests |
 | Versioning by path, additive changes only inside `/v1` | YNAB | Simple |
 
 ### MCP ([ADR 0004](../adr/0004-mcp-tool-design.md))

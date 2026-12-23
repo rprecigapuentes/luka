@@ -12,5 +12,6 @@ a design, and tasks. A spec moves from `draft` to `approved` before its code sta
 | 5. Web app with chat | — | not started |
 | 6. Investments and portfolios | — | not started |
 | 7. Remote MCP with OAuth | [remote/](remote/requirements.md) | approved |
+| 8. Data model, HTTP API and MCP redesign | [data-api/](data-api/requirements.md) | draft |
 
 The order can change; each phase starts only when the previous one is in daily use.

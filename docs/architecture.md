@@ -40,9 +40,9 @@ Status: approved direction (2026-12-22); details change through the specs in [sp
 ```
 
 - **Hexagonal.** The domain knows nothing about HTTP, MCP, SQL or LLMs. Adapters are thin.
-- **One tool registry.** Every capability is defined once (name, description, input and output
-  JSON Schema, risk level, handler). The MCP server, the REST API and the built-in agent all expose
-  that same registry, so they can never drift apart.
+- **One tool registry** for the agent-facing surface: every tool is defined once (name, description, input and output
+  JSON Schema, risk level, handler) and the MCP server and the built-in agent expose that registry. The REST API is a
+  thin adapter over the same services, with its own OpenAPI contract checked against them (ADR 0003).
 - **Risk levels.** `read`, `write` (reversible: can be voided) and `destructive`. Writes carry an
   idempotency key and record their source (`mcp`, `rest`, `agent`, `cli`, `import`). Nothing is
   physically deleted; corrections are voids.
