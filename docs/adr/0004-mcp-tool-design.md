@@ -1,6 +1,6 @@
 # 0004. MCP tool design
 
-Status: proposed.
+Status: accepted with the data-api spec (auditor PASS 2026-12-23); owner questions open.
 
 ## Context
 The 12 tools work and are used daily. They lack annotations (clients assume worst-case), structured

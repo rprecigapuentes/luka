@@ -1,6 +1,6 @@
 # 0002. Revision counter and change log
 
-Status: proposed.
+Status: accepted with the data-api spec (auditor PASS 2026-12-23); owner questions open.
 
 ## Context
 There is no way to ask what changed. YNAB's `server_knowledge` and Plaid's sync cursor give clients

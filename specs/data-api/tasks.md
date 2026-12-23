@@ -1,6 +1,6 @@
 ---
 feature: data-api
-spec_status: draft
+spec_status: approved
 harness: null
 ---
 
@@ -13,7 +13,7 @@ in the criteria table. Order is the dependency order; a task needs the previous 
 
 | Task | Work | Criteria | Specific DoD | Result |
 |---|---|---|---|---|
-| D-T1 | Benchmark, ADRs, this spec; auditor spec mode PASS without blocker or major | process | Verdict recorded in `docs/research/overnight-report-2026-12-23.md` | in progress |
+| D-T1 | Benchmark, ADRs, this spec; auditor spec mode PASS without blocker or major | process | Verdict recorded in `docs/research/overnight-report-2026-12-23.md` | done 2026-12-23 (PASS on the 7th round) |
 | D-T2 | Migration 0004 with the rebuild procedure, version-3 fixture, failure injection, **export format 2** reading format 1 | R12.1–R12.13 | Full-field round trip (R12.10); the legacy tool schema file `tools-v1.json` and `legacy-calls.json` committed from the unchanged build | — |
 | D-T3 | Domain and service: category on entry, `record_split` tool, status, `pending` and `available`, allowance counts pending, transitions | R13.1–R13.8, R17.15 | Existing service tests pass unchanged | — |
 | D-T4 | Revision counter, change log, `changes_since` service and tool | R15.1–R15.11 | Rollback test | — |

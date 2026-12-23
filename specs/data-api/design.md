@@ -1,6 +1,6 @@
 ---
 feature: data-api
-spec_status: draft
+spec_status: approved
 harness: null
 ---
 

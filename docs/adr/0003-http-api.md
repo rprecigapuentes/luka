@@ -1,6 +1,6 @@
 # 0003. HTTP API
 
-Status: proposed.
+Status: accepted with the data-api spec (auditor PASS 2026-12-23); owner questions open.
 
 ## Context
 The architecture lists REST next to MCP, and the web app needs it, but only MCP exists. Every

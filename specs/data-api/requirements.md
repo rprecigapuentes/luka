@@ -1,6 +1,6 @@
 ---
 feature: data-api
-spec_status: draft
+spec_status: approved
 card_exception: personal repository; no company card or kanban id
 format_exception: this repository's established spec format (front matter above, no company nine-field header)
 harness: null

@@ -6,7 +6,7 @@ Evidence for the data, API and MCP decisions: [benchmark](../research/benchmark-
 
 | ADR | Decision | Status |
 |---|---|---|
-| [0001](0001-ledger-model.md) | Ledger model: category on the entry, status, reconciliation, foreign amounts | proposed |
-| [0002](0002-change-log-and-sync.md) | Revision counter and append-only change log | proposed |
-| [0003](0003-http-api.md) | REST/JSON API under `/v1` beside the MCP endpoint | proposed |
-| [0004](0004-mcp-tool-design.md) | MCP tool design: stable names, annotations, structured output, preview for bulk | proposed |
+| [0001](0001-ledger-model.md) | Ledger model: category on the entry, status, reconciliation, foreign amounts | accepted (data-api spec) |
+| [0002](0002-change-log-and-sync.md) | Revision counter and append-only change log | accepted (data-api spec) |
+| [0003](0003-http-api.md) | REST/JSON API under `/v1` beside the MCP endpoint | accepted (data-api spec) |
+| [0004](0004-mcp-tool-design.md) | MCP tool design: stable names, annotations, structured output, preview for bulk | accepted (data-api spec) |
