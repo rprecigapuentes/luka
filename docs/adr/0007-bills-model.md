@@ -13,6 +13,8 @@ The owner wants to stop paying late fees. The database knows payments after they
 - Nothing is deducted automatically, auto-debit included (owner decision): occurrences are pending, due or overdue until the owner confirms with `mark_obligation_paid`; the MCP lists what awaits confirmation and its instructions make the client ask.
 - Reminders go out through the owner's self-hosted ntfy (owner decision): one daily message, last run stored in the database, errors logged and never fatal.
 
+- The same entity carries expected income: `direction` is `outflow` (default) or `inflow`; an inflow becomes an `income` only on confirmation and never counts in balances or the allowance until then (owner decision 2026-12-23).
+
 ## Alternatives
 - Store every future occurrence. Rejected: stale after any edit, many rows.
 - Model bills as scheduled transactions (Firefly III recurring transactions, GnuCash scheduled transactions). Rejected: they create transactions ahead of time; the owner needs "due, not yet paid" and variable amounts.

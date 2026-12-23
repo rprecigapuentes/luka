@@ -8,11 +8,11 @@ harness: null
 
 # Bills and recurring obligations: requirements
 
-Owner priority 2026-12-23: **stop paying late fees**. Luka must know every payment that falls due (subscriptions, rent, utilities, phone, insurance, one-off invoices), say what is due today, what is overdue and what comes next, and link each occurrence to the transaction that paid it. Debt installments (phase 9) appear in the same view without copying their data. Builds on schema version 4 (data-api D-T2, merged). Evidence: [benchmark](../../docs/research/benchmark-finance-apis.md); [ADR 0007](../../docs/adr/0007-bills-model.md).
+Owner priority 2026-12-23: **stop paying late fees**, and know which expected income (salaries, regular client payments) has not arrived. Luka must know every payment that falls due (subscriptions, rent, utilities, phone, insurance, one-off invoices), say what is due today, what is overdue and what comes next, and link each occurrence to the transaction that paid it. Debt installments (phase 9) appear in the same view without copying their data. Builds on schema version 4 (data-api D-T2, merged). Evidence: [benchmark](../../docs/research/benchmark-finance-apis.md); [ADR 0007](../../docs/adr/0007-bills-model.md).
 
 ## Scope
 
-In: recurring obligations (weekly, monthly, yearly, every N periods) and one-off payments with a due date; fixed or variable expected amounts; due-day rule for short months and weekends; auto-debit flag; optional late fee; start and end dates; occurrences computed on demand; `mark paid`, `skip` and undo; the views `upcoming_payments` (overdue, today, upcoming) and monthly commitments; a source interface through which debts add their installments; `pending_confirmations` and server instructions that make the client ask the owner; a daily ntfy reminder; MCP tools; migration 0005; export format 3.
+In: recurring obligations and recurring expected income, the same entity with a `direction` of `outflow` or `inflow` (weekly, monthly, yearly, every N periods) and one-off payments with a due date; fixed or variable expected amounts; due-day rule for short months and weekends; auto-debit flag; optional late fee; start and end dates; occurrences computed on demand; `mark paid`, `skip` and undo; the views `upcoming_payments` (overdue, today, upcoming) and monthly commitments; a source interface through which debts add their installments; `pending_confirmations` and server instructions that make the client ask the owner; a daily ntfy reminder; MCP tools; migration 0005; export format 3.
 
 Out: reminder channels other than ntfy, national holidays (open question 1), bank auto-detection of payments, paying from Luka, variable-rate or prorated bills, any automatic creation of transactions (owner decision 1), REST routes (follows data-api), investments.
 
@@ -40,7 +40,8 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R26.6b | THE SYSTEM SHALL declare NOT NULL on every required column of the new tables | store: TestBillsNotNull (int) | — |
 | R26.6c | THE SYSTEM SHALL declare `ON DELETE RESTRICT` on every foreign key of the new tables | store: TestBillsRestrict (int) | — |
 | R26.7 | WHEN a synthetic version-4 database is migrated THE SYSTEM SHALL give the same balances, totals and allowance weeks as before | store: TestMigrate5BillsSameFigures (int) | — |
-| R26.8 | THE SYSTEM SHALL reject at the database, by CHECK, an obligation whose kind, frequency, amount kind or weekend rule is outside its allowed values | store: TestObligationChecks (int) | — |
+| R26.8 | THE SYSTEM SHALL reject at the database, by CHECK, an obligation whose kind, direction, frequency, amount kind or weekend rule is outside its allowed values | store: TestObligationChecks (int) | — |
+| R26.8b | THE SYSTEM SHALL reject at the database, by CHECK, an `inflow` obligation with a late fee or `auto_debit` set | store: TestInflowChecks (int) | — |
 | R26.9 | THE SYSTEM SHALL allow at most one non-voided payment per obligation and due date, by a unique index | store: TestPaymentUniquePerOccurrence | — |
 | R26.9b | THE SYSTEM SHALL allow at most one non-voided payment per transaction, by a unique index, so a transaction freed by a void can be linked again | store: TestPaymentUniquePerTransaction | — |
 | R26.10 | THE SYSTEM SHALL have a table `reminder_state` with at most one row holding `last_run_on`, `attempt_day`, `attempts` and `next_attempt_at` | store: TestReminderStateTable (int) | — |
@@ -76,6 +77,9 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R28.7 | WHEN a `category` is given THE SYSTEM SHALL require it to exist | service: TestObligationCategoryExists | — |
 | R28.8 | THE SYSTEM SHALL store `late_fee` as optional non-negative minor units in the obligation's currency | service: TestLateFeeStored | — |
 | R28.9 | IF `ends_on` is before `starts_on`, or `due_day` is outside 1–31, or `due_weekday` outside 0–6, or interval outside 1–60, or a recurring obligation lacks the field its frequency needs THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestObligationValidation | — |
+| R28.20 | WHEN `record_obligation` omits `direction` THE SYSTEM SHALL store `outflow`, and WHEN it gives a value other than `outflow` or `inflow` THE SYSTEM SHALL reject with `invalid_argument` naming `direction` | service: TestDirectionDefaultsToOutflow | — |
+| R28.21 | IF an `inflow` obligation sets `late_fee` or `auto_debit` THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestInflowRejectsLateFeeAndAutoDebit | — |
+| R28.22 | WHEN `record_obligation` receives an income example (name "salary", amount `"4500000"`, `direction` `inflow`, monthly, `due_day` 30, COP) THE SYSTEM SHALL store a fixed monthly inflow due on the 30th | service: TestRecordInflowExample (int) | — |
 | R28.10 | IF a one-off obligation has frequency fields, or a recurring one has `due_on`, THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestObligationKindFields | — |
 | R28.11 | IF the currency is not COP, USD or EUR THEN THE SYSTEM SHALL reject with `invalid_argument` naming `currency` | service: TestObligationCurrency | — |
 | R28.12 | WHEN `update_obligation` changes name, payee, amount fields, account, category, `auto_debit`, `late_fee`, notes or `ends_on` THE SYSTEM SHALL apply the change to every unpaid occurrence | service: TestUpdateObligation (int) | — |
@@ -83,7 +87,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R28.12d | WHEN the obligation's amount is later updated THE SYSTEM SHALL leave the amount stored on existing payments unchanged | service: TestPaidAmountUnchangedByUpdate (int) | — |
 | R28.12e | WHEN the obligation's amount is later updated THE SYSTEM SHALL leave the commitments of a month already paid unchanged (vector: paid in January at 100, amount updated to 200, January commitments stay 100) | service: TestPaidMonthCommitmentsStable (int) | — |
 | R28.12c | IF `ends_on` is set before the due date of a non-voided payment THEN THE SYSTEM SHALL reject with `precondition_failed` naming `ends_on` | service: TestEndsOnCannotErasePaidHistory (int) | — |
-| R28.13 | IF `update_obligation` changes `frequency`, interval, `due_day`, `due_month`, `due_weekday`, `weekend_rule`, `starts_on`, `due_on` or `currency` and the obligation has a non-voided payment THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to end it with `ends_on` and record a new one | service: TestScheduleFieldsLockedAfterPayment | — |
+| R28.13 | IF `update_obligation` changes `frequency`, interval, `due_day`, `due_month`, `due_weekday`, `weekend_rule`, `starts_on`, `due_on`, `currency` or `direction` and the obligation has a non-voided payment THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to end it with `ends_on` and record a new one | service: TestScheduleFieldsLockedAfterPayment | — |
 | R28.14 | WHEN an obligation has no payment THE SYSTEM SHALL allow changing its schedule fields | service: TestScheduleFieldsEditableBeforePayment | — |
 | R28.15 | WHEN `update_obligation` is called with the same input twice THE SYSTEM SHALL leave the same state | service: TestUpdateObligationIdempotent | — |
 | R28.15b | WHEN `update_obligation` is replayed with its key THE SYSTEM SHALL return the first response | service: TestUpdateObligationReplayResponse (int) | — |
@@ -96,10 +100,10 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 
 | ID | Criterion | Test | Result |
 |---|---|---|---|
-| R29.1 | WHEN `mark_obligation_paid` names an existing expense transaction THE SYSTEM SHALL link it to the occurrence and mark it paid | service: TestMarkPaidLinksTransaction (int) | — |
-| R29.1b | IF the transaction is voided, is not an expense, or has another currency than the obligation THEN THE SYSTEM SHALL reject with `invalid_argument` naming `transaction_id` | service: TestMarkPaidTransactionRules | — |
+| R29.1 | WHEN `mark_obligation_paid` names an existing expense transaction (outflow) or income transaction (inflow) THE SYSTEM SHALL link it to the occurrence and mark it paid, or received for an inflow | service: TestMarkPaidLinksTransaction (int) | — |
+| R29.1b | IF the transaction is voided, is not an expense for an outflow or not an income for an inflow, or has another currency than the obligation THEN THE SYSTEM SHALL reject with `invalid_argument` naming `transaction_id` | service: TestMarkPaidTransactionRules | — |
 | R29.1c | IF the transaction is already linked to another occurrence THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestMarkPaidTransactionAlreadyLinked (int) | — |
-| R29.2 | WHEN `mark_obligation_paid` has no `transaction_id` THE SYSTEM SHALL create one expense in the same SQL transaction, on the given or default account, in the obligation's category, dated `paid_on` (default today), and link it | service: TestMarkPaidCreatesExpense (int) | — |
+| R29.2 | WHEN `mark_obligation_paid` has no `transaction_id` THE SYSTEM SHALL create one expense (outflow) or one income (inflow) in the same SQL transaction, on the given or default account, in the obligation's category, dated `paid_on` (default today), and link it | service: TestMarkPaidCreatesExpense (int) | — |
 | R29.2b | WHEN the created expense's amount is not given THE SYSTEM SHALL use the fixed amount, and for a variable obligation require the amount | service: TestMarkPaidAmountRules | — |
 | R29.2c | IF no account is given and the obligation has none THEN THE SYSTEM SHALL reject with `invalid_argument` naming `account` | service: TestMarkPaidNeedsAccount | — |
 | R29.2e | WHEN `mark_obligation_paid` creates an expense THE SYSTEM SHALL use the given `category`, else the obligation's, and IF neither exists THEN reject with `invalid_argument` naming `category`, writing nothing | service: TestMarkPaidCategoryRules (int) | — |
@@ -126,7 +130,10 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R29.9c | WHEN a data-api edit changes the amount, date, account or currency of a transaction linked to a non-voided payment THE SYSTEM SHALL reject it with `precondition_failed` | service: TestEditLinkedTransactionRejected (int); implemented and recorded in data-api D-T5, outside this phase's gate | — |
 | R29.9d | WHEN a data-api edit changes only the payee or notes of a transaction linked to a non-voided payment THE SYSTEM SHALL accept it | service: TestEditLinkedTransactionDescriptiveAllowed (int); implemented and recorded in data-api D-T5, outside this phase's gate | — |
 | R29.10 | WHEN an occurrence has a non-voided payment THE SYSTEM SHALL report it `paid` (or `skipped`), and otherwise `overdue` if its due date is before today and `pending` if not | service: TestOccurrenceStatus | — |
-| R29.11 | THE SYSTEM SHALL create no bill-related transaction from any view, background job or reminder, and from a tool only as part of an explicit `mark_obligation_paid` call that does not skip, whatever the obligation's `auto_debit` flag; the existing finance tools keep writing the transactions their callers ask for | service: TestNoTransactionWithoutMarkPaid (int); the test also records an expense, an income and a transfer with the existing tools and sees them written | — |
+| R29.11 | THE SYSTEM SHALL create no bill-related transaction, outflow or inflow, from any view, background job or reminder, and from a tool only as part of an explicit `mark_obligation_paid` call that does not skip, whatever the obligation's `auto_debit` flag; the existing finance tools keep writing the transactions their callers ask for | service: TestNoTransactionWithoutMarkPaid (int); the test also records an expense, an income and a transfer with the existing tools and sees them written | — |
+| R29.11b | THE SYSTEM SHALL write no income for an `inflow` occurrence until `mark_obligation_paid` confirms it | service: TestNoIncomeWithoutConfirmation (int) | — |
+| R29.13 | THE SYSTEM SHALL NOT count an unconfirmed `inflow` occurrence in any balance, net worth or `week_allowance` | service: TestUnconfirmedInflowNotCounted (int) | — |
+| R29.14 | WHEN an inflow is confirmed THE SYSTEM SHALL write an ordinary income that follows the existing income and allowance rules | service: TestConfirmedInflowIsOrdinaryIncome (int) | — |
 | R29.12 | WHEN an obligation is auto-debit and its occurrence is due or overdue THE SYSTEM SHALL keep it unpaid until confirmed | service: TestAutoDebitStaysPendingUntilConfirmed (int) | — |
 
 ## R30. Views
@@ -145,7 +152,8 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.3 | WHEN items exceed 100 THE SYSTEM SHALL cut the list at 100 | service: TestUpcomingTruncation (int) | — |
 | R30.3b | WHEN the list is cut THE SYSTEM SHALL return `remaining` and a hint | service: TestUpcomingRemainingHint (int) | — |
 | R30.3c | WHEN the list is cut THE SYSTEM SHALL compute totals over the whole window | service: TestUpcomingTotalsFullWindow (int) | — |
-| R30.4 | THE SYSTEM SHALL give totals per currency of expected amounts for `overdue`, `due_today` and `upcoming` and never add across currencies | service: TestUpcomingTotalsPerCurrency (int) | — |
+| R30.4 | THE SYSTEM SHALL give totals per currency of expected amounts for `overdue`, `due_today` and `upcoming`, separately for `outflow` and `inflow`, never netting them and never adding across currencies | service: TestUpcomingTotalsPerCurrency (int) | — |
+| R30.4b | THE SYSTEM SHALL show expected income in `upcoming_payments` marked with `direction` `inflow` | service: TestUpcomingShowsInflowMarked (int) | — |
 | R30.5 | WHEN a registered due source (R30.6) returns items THE SYSTEM SHALL merge them with obligations in the same ordering, marked with their `source` and `auto_debit` (false unless the source says otherwise) | service: TestUpcomingMergesSources (int) | — |
 | R30.5b | WHEN items tie on due date THE SYSTEM SHALL order them by name, then source, then id, so the order and the 100-item cut are deterministic | service: TestUpcomingTieBreakDeterministic (int) | — |
 | R30.6 | THE SYSTEM SHALL define an interface through which a source returns every item due in a window, each marked paid or unpaid | bills: TestDueSourceInterface | — |
@@ -154,13 +162,14 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.6c | WHEN a source has two items due in one window THE SYSTEM SHALL list both | service: TestSourceMultipleItemsInWindow (int) | — |
 | R30.6d | THE SYSTEM SHALL list only unpaid source items in `upcoming_payments` and all source items in `commitments_summary` | service: TestSourcePaidItemFiltering (int) | — |
 | R30.6b | IF a source fails THEN THE SYSTEM SHALL return the obligation items and name the failed source in `warnings` | service: TestUpcomingSourceFailure | — |
-| R30.7 | WHEN `commitments_summary` is called with a month THE SYSTEM SHALL list, per currency, the occurrences due in that month with the sum of fixed expected amounts and, separately, the sum of typical amounts of variable ones | service: TestCommitmentsSummary (int) | — |
+| R30.7 | WHEN `commitments_summary` is called with a month THE SYSTEM SHALL list, per currency, the occurrences due in that month with the sum of fixed expected amounts and, separately, the sum of typical amounts of variable ones, for outflows (`fixed_commitments`) and inflows (`fixed_income`) | service: TestCommitmentsSummary (int) | — |
+| R30.7e | THE SYSTEM SHALL return per currency `difference` = fixed income minus fixed commitments, exact in minor units and negative when commitments exceed income | service: TestCommitmentsDifference (int) | — |
 | R30.7b | THE SYSTEM SHALL count each occurrence in the month of its (weekend-adjusted) due date, whatever its status, using the amount stored on its payment when it has one and the current terms otherwise | service: TestCommitmentsCountsAllStatuses (int) | — |
 | R30.7c | THE SYSTEM SHALL include registered source items in `commitments_summary` under their `source` | service: TestCommitmentsIncludesSources (int) | — |
 | R30.7d | IF the month is malformed THEN THE SYSTEM SHALL reject with `invalid_argument` naming `month` | service: TestCommitmentsMonthValidation | — |
 | R30.8 | THE SYSTEM SHALL write nothing when answering `upcoming_payments` or `commitments_summary` | service: TestViewsWriteNothing (int) | — |
 | R30.9 | THE SYSTEM SHALL give the same answer for the same data and the same clock date | service: TestViewsDeterministic (int) | — |
-| R30.10 | WHEN `pending_confirmations` is called THE SYSTEM SHALL return the unpaid occurrences due today or earlier, within `overdue_days` (default 60), from obligations and sources, most overdue first, each with a plain `question` such as "Your internet bill of 90000.00 COP was due on 2026-12-15: did you pay it?" | service: TestPendingConfirmations (int) | — |
+| R30.10 | WHEN `pending_confirmations` is called THE SYSTEM SHALL return the unpaid occurrences due today or earlier, within `overdue_days` (default 60), from obligations and sources, most overdue first, each with a plain `question`: "Your internet bill of 90000.00 COP was due on 2026-12-15: did you pay it?" for an outflow and "Your salary of 4500000.00 COP was due on 2026-12-30: did you get paid?" for an inflow | service: TestPendingConfirmations (int) | — |
 | R30.10b | THE SYSTEM SHALL list nothing under `pending_confirmations` that is paid, skipped or due after today | service: TestPendingConfirmationsExcludesSettled (int) | — |
 | R30.10c | THE SYSTEM SHALL return for a variable obligation its typical amount and range so the client can ask for the actual amount | service: TestPendingVariableHint (int) | — |
 | R30.10d | THE SYSTEM SHALL give each `pending_confirmations` item a `confirm_with` naming the tool that records its payment: `mark_obligation_paid` for obligations and the source's own tool (for example `record_debt_payment`) for source items | service: TestPendingConfirmWithField (int) | — |
@@ -175,6 +184,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R31.3b | WHILE write tools are disabled THE SYSTEM SHALL reject a direct call to them | mcpserver: TestReadOnlyRejectsBillCalls | — |
 | R31.4 | THE SYSTEM SHALL describe each tool in plain words with an example, including "my internet bill is 90,000 a month on the 15th" for `record_obligation` | tools: TestBillToolDescriptions | — |
 | R31.5 | WHEN `record_obligation` receives that example (name, amount `"90000"`, frequency `monthly`, `due_day` 15, currency COP) THE SYSTEM SHALL store a fixed monthly obligation due on the 15th | tools: TestRecordObligationNaturalExample (int) | — |
+| R31.5b | THE SYSTEM SHALL describe `direction` in `record_obligation` with the income example "my salary is 4,500,000 on the 30th" | tools: TestRecordObligationDescribesIncome | — |
 | R31.6 | THE SYSTEM SHALL keep the whole tool list within 30 tools | tools: TestToolCountBudget30 | — |
 | R31.7 | THE SYSTEM SHALL record `source` `mcp` on rows written through these tools | tools: TestBillWritesRecordSource (int) | — |
 | R31.8 | THE SYSTEM SHALL answer errors with the existing error text and field names | tools: TestBillErrorsNamed | — |
@@ -203,11 +213,13 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R33.2b | IF either variable is unset THEN THE SYSTEM SHALL log once at startup that reminders are off | reminder: TestDisabledLogsOnce | — |
 | R33.3 | THE SYSTEM SHALL read the send time from `LUKA_REMINDER_TIME` (`HH:MM`, default `07:00`) in the service location | reminder: TestSendTimeConfig | — |
 | R33.3b | IF `LUKA_REMINDER_TIME` is malformed THEN THE SYSTEM SHALL log the error, keep reminders off and keep serving | reminder: TestMalformedTimeKeepsServing | — |
-| R33.4 | WHEN the local time reaches the send time and the day has not been handled THE SYSTEM SHALL publish one message with the items due today, overdue and due in the next 3 days | reminder: TestPublishesDailyMessage | — |
+| R33.4 | WHEN the local time reaches the send time and the day has not been handled THE SYSTEM SHALL publish one message with the outflows due today, overdue and due in the next 3 days | reminder: TestPublishesDailyMessage | — |
+| R33.4e | THE SYSTEM SHALL add to the message the inflows due today or overdue and not confirmed, in their own section phrased as a question ("did your salary come in?") | reminder: TestMessageIncludesUnconfirmedIncome | — |
+| R33.4f | THE SYSTEM SHALL NOT list inflows due only in the next 3 days | reminder: TestMessageOmitsFutureIncome | — |
 | R33.4b | THE SYSTEM SHALL name each item and its amount and currency in the message, in the three sections | reminder: TestMessageNamesItemsAndAmounts | — |
 | R33.4c | THE SYSTEM SHALL include items from registered due sources | reminder: TestMessageIncludesSources | — |
 | R33.4d | THE SYSTEM SHALL build the message from the complete due-item collection, not from the 100-item capped view, so more than 100 short items all appear while the text stays under 4,000 bytes | reminder: TestMessageNotLimitedByViewCap | — |
-| R33.5 | WHEN there is nothing due today, overdue or in the next 3 days THE SYSTEM SHALL send nothing | reminder: TestNothingToReportSendsNothing | — |
+| R33.5 | WHEN there is no outflow due today, overdue or in the next 3 days and no unconfirmed inflow due today or overdue THE SYSTEM SHALL send nothing | reminder: TestNothingToReportSendsNothing | — |
 | R33.6 | WHEN a day has been handled (message sent, or nothing to report) THE SYSTEM SHALL store `last_run_on` in the database | reminder: TestStoresLastRunOn (int) | — |
 | R33.6b | WHEN the process restarts on a handled day THE SYSTEM SHALL NOT send again | reminder: TestNoResendAfterRestart (int) | — |
 | R33.6c | WHEN the process starts after the send time on an unhandled day THE SYSTEM SHALL send once | reminder: TestCatchUpSendsOnce (int) | — |
@@ -231,6 +243,8 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 
 1. **2026-12-23. Nothing is deducted automatically**, not even auto-debit obligations. Luka only creates occurrences (pending, due, overdue); a ledger transaction is written only when the owner confirms with `mark_obligation_paid` (R29.11, R29.12). The MCP surfaces the occurrences awaiting confirmation through `pending_confirmations` (R30.10) and its server instructions tell the client to check them at the start of a conversation and ask "did you pay it?" (R31.10, R31.11). On a yes, `mark_obligation_paid` writes the transaction (amount editable for variable bills, account from the obligation or given); on a no the occurrence stays pending or overdue.
 2. **2026-12-23. The reminder channel is ntfy**, self-hosted (AutomindAI card ORG-126, built by another session; the contract is fixed: `LUKA_NTFY_URL`, `LUKA_NTFY_TOKEN` as Bearer). Luka implements the daily send in this phase (R33): once a day at a configurable time (default 07:00 America/Bogota), one message with due today, overdue and the next 3 days; nothing when empty; no resend after a restart; errors never stop `luka serve`; tested only against a fake HTTP server.
+
+3. **2026-12-23. Recurring income is the same entity.** The obligation gets a `direction` (`outflow` default, `inflow`); salaries and regular client payments are inflows with the same fields, nothing automatic (an inflow becomes an `income` only when the owner confirms with `mark_obligation_paid`, amount editable for variable ones), no new tool, `upcoming_payments` shows expected income marked as such, `commitments_summary` gives fixed income, fixed commitments and the difference, `week_allowance` ignores unconfirmed income, and the ntfy message may ask "did your salary come in?" for income due today or overdue (R28.20–R28.22, R29.11b, R29.13, R29.14, R30.4b, R30.7, R30.7e, R33.4e).
 
 ## Open questions for the owner (none blocks the work)
 
