@@ -125,7 +125,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R29.9c | WHEN a data-api edit changes the amount, date, account or currency of a transaction linked to a non-voided payment THE SYSTEM SHALL reject it with `precondition_failed` | service: TestEditLinkedTransactionRejected (int); implemented and recorded in data-api D-T5, outside this phase's gate | — |
 | R29.9d | WHEN a data-api edit changes only the payee or notes of a transaction linked to a non-voided payment THE SYSTEM SHALL accept it | service: TestEditLinkedTransactionDescriptiveAllowed (int); implemented and recorded in data-api D-T5, outside this phase's gate | — |
 | R29.10 | WHEN an occurrence has a non-voided payment THE SYSTEM SHALL report it `paid` (or `skipped`), and otherwise `overdue` if its due date is before today and `pending` if not | service: TestOccurrenceStatus | — |
-| R29.11 | THE SYSTEM SHALL write no transaction, from any tool, view, background job or reminder, except as part of an explicit `mark_obligation_paid` call that does not skip, whatever the obligation's `auto_debit` flag | service: TestNoTransactionWithoutMarkPaid (int) | — |
+| R29.11 | THE SYSTEM SHALL create no bill-related transaction from any view, background job or reminder, and from a tool only as part of an explicit `mark_obligation_paid` call that does not skip, whatever the obligation's `auto_debit` flag; the existing finance tools keep writing the transactions their callers ask for | service: TestNoTransactionWithoutMarkPaid (int); the test also records an expense, an income and a transfer with the existing tools and sees them written | — |
 | R29.12 | WHEN an obligation is auto-debit and its occurrence is due or overdue THE SYSTEM SHALL keep it unpaid until confirmed | service: TestAutoDebitStaysPendingUntilConfirmed (int) | — |
 
 ## R30. Views
@@ -149,6 +149,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.5b | WHEN items tie on due date THE SYSTEM SHALL order them by name, then source, then id, so the order and the 100-item cut are deterministic | service: TestUpcomingTieBreakDeterministic (int) | — |
 | R30.6 | THE SYSTEM SHALL define an interface through which a source returns every item due in a window, each marked paid or unpaid | bills: TestDueSourceInterface | — |
 | R30.6e | THE SYSTEM SHALL NOT copy a source's data into the obligation tables | bills: TestDueSourceNotDuplicated | — |
+| R30.6f | THE SYSTEM SHALL require a source to return every item whose due date is in the window, including paid items of closed, non-voided debts, so `commitments_summary` counts them (an item of a voided debt is not returned) | service: TestSourceClosedDebtInCommitments (int) | — |
 | R30.6c | WHEN a source has two items due in one window THE SYSTEM SHALL list both | service: TestSourceMultipleItemsInWindow (int) | — |
 | R30.6d | THE SYSTEM SHALL list only unpaid source items in `upcoming_payments` and all source items in `commitments_summary` | service: TestSourcePaidItemFiltering (int) | — |
 | R30.6b | IF a source fails THEN THE SYSTEM SHALL return the obligation items and name the failed source in `warnings` | service: TestUpcomingSourceFailure | — |
