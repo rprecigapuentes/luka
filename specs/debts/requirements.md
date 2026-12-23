@@ -15,12 +15,12 @@ Each criterion is one behavior and names its test (`package: TestName`, in `<pac
 
 In: debts with rate conventions (E.A., N.M.V., effective monthly), computed schedules, payments split into principal, interest, insurance and fees, prepayments that reduce the term or the installment, card purchases deferred into installments, informal debts with a counterparty, payoff simulation and strategies, the MCP tools to record and query them, correction by `void_record`, export format 3, migration 0005, and the MCP registry foundation (annotations, output schemas, structured content, error shape) these tools need.
 
-Out: investments (next spec), bank connections, the REST API for debts (follows data-api), variable-rate indexation, tax logic, undoing any debt event other than the latest one of its debt.
+Out: schedule kinds other than `french` and `constant_principal` (interest-only and bullet loans), investments (next spec), bank connections, the REST API for debts (follows data-api), variable-rate indexation, tax logic, undoing any debt event other than the latest one of its debt.
 
 ## Rules that hold for every task
 
 - The 12 original tools and the data-api tools keep behavior; `TestNetWorth` is untouched; `balances.net_worth` keeps its meaning.
-- **No floats for money.** Money is minor units; rates are exact decimals (`math/big`). Rounding: half-even, to minor units for money, 12 decimals for periodic rates.
+- **No floats for money.** Money is minor units; rates are exact decimals (`math/big`); a rate is a percentage string (`"28.5"` = 28.5 percent a year). Rounding: half-even, to minor units for money, 12 decimals for periodic rates.
 - Every new write tool takes an `idempotency_key`. Keys, request hashes and the **original response** are stored in `idempotency_records` (migration 0004) in the same SQL transaction as the write; the same key and input returns the stored response, whatever happened since; different input is `conflict`.
 - Every row written by these tools stores its write origin in `source` (`mcp`, `cli`, `import`).
 - Corrections never delete: events and debts get `voided_at` and stay.
@@ -43,24 +43,25 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 
 | ID | Criterion | Test | Result |
 |---|---|---|---|
-| R20.1 | WHEN a rate is parsed THE SYSTEM SHALL accept a decimal string with at most 10 fractional digits and a convention in `ea`, `nmv`, `em` | debt: TestParseRateAccepts | — |
-| R20.1b | IF a rate has more than 10 fractional digits, is negative, or has another convention THEN THE SYSTEM SHALL reject it | debt: TestParseRateRejects | — |
+| R20.1 | WHEN a rate is parsed THE SYSTEM SHALL accept a percentage as a decimal string (`"28.5"` means 28.5 percent a year) with at most 8 fractional digits and a convention in `ea`, `nmv`, `em` | debt: TestParseRateAccepts | — |
+| R20.1b | IF a rate has more than 8 fractional digits, is negative, or has another convention THEN THE SYSTEM SHALL reject it | debt: TestParseRateRejects | — |
 | R20.2 | WHEN a rate is converted to the effective monthly rate THE SYSTEM SHALL match the reference vectors in `testdata/rates.json` to 12 decimals | debt: TestMonthlyRateVectors | — |
-| R20.3 | WHEN an `ea` rate is converted to `nmv` and back THE SYSTEM SHALL return the original to 10 decimals | debt: TestEANMVRoundTrip | — |
+| R20.3 | WHEN an `ea` rate is converted to `nmv` and back THE SYSTEM SHALL return the original within 1e-9 as a fraction | debt: TestEANMVRoundTrip | — |
 | R20.4 | WHEN the rate is zero and the schedule is `french` or `constant_principal` THE SYSTEM SHALL produce no interest and principal installments equal except that the last takes the rounding residual | debt: TestZeroRateAmortizing (vector: principal 100 minor units over 3 installments gives 33, 33, 34) | — |
-| R20.4b | IF the rate is zero and the schedule is `interest_only` or `bullet` THEN THE SYSTEM SHALL reject with `invalid_argument` naming `schedule_kind` and a hint to use `french` | debt: TestZeroRateInterestOnlyBulletRejected | — |
 | R20.5 | WHEN a French schedule is generated THE SYSTEM SHALL match the reference schedules in `testdata/french.json` in every installment | debt: TestFrenchVectors | — |
 | R20.6 | WHEN a constant-principal schedule is generated THE SYSTEM SHALL match `testdata/constant_principal.json` | debt: TestConstantPrincipalVectors | — |
 | R20.7 | THE SYSTEM SHALL end every schedule with a balance of exactly zero by putting the rounding residual on the last installment | debt: TestScheduleEndsAtZero | — |
 | R20.8 | WHEN insurance is `per_mille_balance` THE SYSTEM SHALL charge it on the opening balance of each period | debt: TestInsurancePerMille | — |
 | R20.8b | WHEN insurance is `fixed` or a per-installment fee is set THE SYSTEM SHALL add it to each installment | debt: TestFixedInsuranceAndFee | — |
 | R20.8c | THE SYSTEM SHALL NOT let insurance or fees reduce principal | debt: TestInsuranceNeverReducesPrincipal | — |
+| R20.13 | THE SYSTEM SHALL accept the schedule kinds `french` and `constant_principal` only and reject others with `invalid_argument` naming `schedule_kind` | debt: TestScheduleKindsSupported | — |
+| R20.14 | THE SYSTEM SHALL set the last installment's principal to the remaining balance, never negative, including when rounding makes installments smaller than one minor unit of principal (vector included) | debt: TestLastInstallmentResidual | — |
+| R20.15 | IF an installment cannot amortize (scheduled principal zero or negative before the last) THEN THE SYSTEM SHALL reject with `precondition_failed` instead of looping, and every schedule or replay SHALL stop at 600 periods | debt: TestNoInfiniteSchedule | — |
+| R20.16 | IF a payment amount (principal, interest, insurance or fees) or the per-installment fee is negative THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestNegativeAmountsRejected | — |
 | R20.9 | WHEN installment dates are generated THE SYSTEM SHALL use the due day, clamped to the last day of shorter months | debt: TestDueDatesClamped | — |
 | R20.10 | IF principal is not positive THEN THE SYSTEM SHALL reject with `invalid_argument` naming `principal` | debt: TestPrincipalValidation | — |
 | R20.10b | IF installments are below 1 or above 600 THEN THE SYSTEM SHALL reject naming `installments` | debt: TestInstallmentsValidation | — |
-| R20.10c | IF a rate exceeds 500 percent THEN THE SYSTEM SHALL reject naming `rate` | debt: TestRateCeiling | — |
-| R20.11 | WHEN `interest_only` is chosen THE SYSTEM SHALL charge interest every period and the principal on the last installment | debt: TestInterestOnly | — |
-| R20.12 | WHEN `bullet` is chosen THE SYSTEM SHALL accrue simple interest on the balance each period, without capitalizing it, and charge all of it plus the principal on the last installment only | debt: TestBullet | — |
+| R20.10c | IF a rate exceeds 500 (percent) THEN THE SYSTEM SHALL reject naming `rate` | debt: TestRateCeiling | — |
 
 ## R21. Debts, payments and prepayments
 
@@ -89,8 +90,6 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R21.13d | WHEN voiding reopens principal on a closed debt THE SYSTEM SHALL clear `closed_on` | service: TestVoidReopensDebt (int) | — |
 | R21.9b | WHEN a prepayment follows paid installments THE SYSTEM SHALL keep those installments paid and regenerate only the unpaid tail from the remaining balance (vector: principal 1,000, ten installments of 100, two paid, prepayment of 100 with `reduce_term` leaves 2 paid and 7 remaining) | debt: TestPrepaymentRebasesSchedule | — |
 | R21.14 | THE SYSTEM SHALL count an installment as paid when the cumulative principal paid reaches the cumulative scheduled principal through it, for `french` and `constant_principal` | debt: TestInstallmentsPaidByPrincipal | — |
-| R21.14b | THE SYSTEM SHALL count an installment before the last as paid for `interest_only` and `bullet` when the cumulative interest paid reaches the cumulative scheduled interest through it | debt: TestInstallmentsPaidInterestOnly | — |
-| R21.14e | THE SYSTEM SHALL count the last installment of `interest_only` and `bullet` as paid only when its interest is covered and the remaining principal is zero (vector: all interest paid and no principal leaves the last unpaid) | debt: TestFinalBalloonGate | — |
 | R21.14c | WHEN two partial payments together cover one installment THE SYSTEM SHALL count one installment paid | debt: TestPartialPaymentsOneInstallment | — |
 | R21.14d | THE SYSTEM SHALL derive next due date and installment amount from the first unpaid installment | debt: TestNextDue | — |
 | R21.15 | WHEN payments have been recorded THE SYSTEM SHALL report interest paid to date and interest still to pay per debt | service: TestInterestPaidAndToPay (int) | — |
@@ -104,7 +103,6 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R21.17f | IF `void_record` is called with a key used for different input THEN THE SYSTEM SHALL answer `conflict` | service: TestVoidRecordKeyConflict (int) | — |
 | R21.19 | IF `record_debt_payment` targets a voided debt with a new key THEN THE SYSTEM SHALL reject with `precondition_failed` before writing anything | service: TestPaymentOnVoidedDebtRejected (int) | — |
 | R21.19b | WHEN `record_debt_payment` is replayed with a key stored before its debt was voided THE SYSTEM SHALL return the stored response | service: TestReplayAfterDebtVoided (int) | — |
-| R21.20 | WHERE a prepayment is on an `interest_only` or `bullet` debt THE SYSTEM SHALL reduce the principal, recompute interest on the lower balance and reject an `effect` with `invalid_argument` | debt: TestPrepaymentInterestOnlyBullet | — |
 | R21.20b | WHERE a prepayment is on a `constant_principal` debt THE SYSTEM SHALL under `reduce_term` keep the principal per installment and under `reduce_installment` recompute it over the remaining count | debt: TestPrepaymentConstantPrincipal | — |
 | R21.17b | IF the debt has non-voided events THEN THE SYSTEM SHALL reject voiding it with `precondition_failed` | service: TestVoidDebtWithEventsRejected (int) | — |
 | R21.17c | WHEN `void_record` is replayed with its key THE SYSTEM SHALL return the first response | service: TestVoidRecordIdempotent (int) | — |
@@ -122,6 +120,7 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R22.3 | WHEN two plans exist on one card THE SYSTEM SHALL track each with its own rate, count and remaining installments | service: TestTwoPlansOneCard (int) | — |
 | R22.4 | WHEN a plan has rate zero THE SYSTEM SHALL schedule installments equal except for the residual on the last | service: TestCardPlanZeroRate (int) | — |
 | R22.5 | WHEN `record_debt` has kind `informal` THE SYSTEM SHALL require a counterparty name and a `direction` of `i_owe` or `owed_to_me` | service: TestInformalDebt (int) | — |
+| R22.5c | WHEN an informal debt is recorded THE SYSTEM SHALL store rate 0, convention `em`, schedule `french`, one installment, and let settlements reduce its principal | service: TestInformalTerms (int) | — |
 | R22.5b | IF an informal debt names an account THEN THE SYSTEM SHALL reject with `invalid_argument` | service: TestInformalRejectsAccount | — |
 | R22.6 | WHEN an informal debt receives a payment THE SYSTEM SHALL record a `settlement` event and create no ledger transaction | service: TestInformalSettlementNoLedger (int) | — |
 | R22.7 | WHEN balances per counterparty are requested THE SYSTEM SHALL group by counterparty and currency and never add across currencies | service: TestCounterpartyBalancesPerCurrency (int) | — |
@@ -134,6 +133,8 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R23.1 | WHEN `debts_summary` is called THE SYSTEM SHALL return per currency the total owed, principal, interest to pay and the owed-to-me total | service: TestDebtsSummaryTotals (int) | — |
 | R23.2 | THE SYSTEM SHALL return for each debt its remaining principal, next due date and amount, installments paid and remaining, and projected payoff date | service: TestDebtsSummaryPerDebt (int) | — |
 | R23.3 | WHEN `simulate_payoff` is called with an extra monthly amount THE SYSTEM SHALL return the new payoff date and total interest, and the interest saved against the current plan | service: TestSimulatePayoffExtra (int) | — |
+| R23.1b | WHEN `debts_summary` is called THE SYSTEM SHALL list per counterparty and currency the net of `i_owe` and `owed_to_me` informal principal with its direction | service: TestCounterpartyBalancesInSummary (int) | — |
+| R23.1c | THE SYSTEM SHALL exclude `owed_to_me` informal debts from `simulate_payoff` and from the owed totals | service: TestOwedToMeExcludedFromPayoff (int) | — |
 | R23.3b | IF the selected debts have different currencies THEN `simulate_payoff` SHALL reject with `invalid_argument` naming `debt_ids` | service: TestSimulateMixedCurrenciesRejected | — |
 | R23.4 | WHEN `simulate_payoff` is called with a one-time prepayment and an effect THE SYSTEM SHALL return the same figures for it | service: TestSimulatePayoffPrepayment (int) | — |
 | R23.5 | WHEN `simulate_payoff` runs THE SYSTEM SHALL write nothing | service: TestSimulateWritesNothing (int) | — |
@@ -153,7 +154,7 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R24.5b | THE SYSTEM SHALL declare an input schema and an `outputSchema` for every tool | tools: TestSchemasAllTools | — |
 | R24.5c | THE SYSTEM SHALL return `structuredContent` that validates against the tool's `outputSchema` | mcpserver: TestStructuredContentValidates | — |
 | R24.5d | THE SYSTEM SHALL return the same JSON as a text block | mcpserver: TestTextBlockMatches | — |
-| R24.6 | WHEN a tool fails THE SYSTEM SHALL return `isError` with `code`, `field` and `hint` | mcpserver: TestToolErrorShape | — |
+| R24.6 | WHEN a tool fails THE SYSTEM SHALL return `isError` with `code`, `field` and `hint` added to the existing error content, keeping the existing text and field names that current tests assert | mcpserver: TestToolErrorShape | — |
 | R24.7 | WHEN a list in these tools exceeds 100 rows THE SYSTEM SHALL cut it and return `remaining` and a hint | tools: TestDebtTruncation (int) | — |
 | R24.7b | WHEN a list is cut THE SYSTEM SHALL compute its totals over the whole filter | tools: TestTruncationTotalsFullFilter (int) | — |
 | R24.7c | THE SYSTEM SHALL omit notes in `concise` output, the default | tools: TestConciseOmitsNotes (int) | — |
