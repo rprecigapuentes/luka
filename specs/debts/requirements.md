@@ -94,15 +94,20 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.13c | IF the event is not the latest non-voided event of its debt THEN THE SYSTEM SHALL reject voiding with `precondition_failed` | service: TestVoidOnlyLatestDebtEvent (int) | — |
 | R21.13d | WHEN voiding reopens principal on a closed debt THE SYSTEM SHALL clear `closed_on` | service: TestVoidReopensDebt (int) | — |
 | R21.9b | WHEN a prepayment follows paid installments THE SYSTEM SHALL keep those installments paid and regenerate only the unpaid tail from the remaining balance (vector: principal 1,000, ten installments of 100, two paid, prepayment of 100 with `reduce_term` leaves 2 paid and 7 remaining) | debt: TestPrepaymentRebasesSchedule | — |
+| R21.9c | WHEN a prepayment follows other events THE SYSTEM SHALL compute the rebase balance from the events replayed up to and including it, ignoring later events (vector: payment 200, prepayment 100 `reduce_term`, payment 100, prepayment 100 gives R = 700 then R = 500 with 5 remaining) | debt: TestPrepaymentRebaseUsesReplayPrefix | — |
+| R21.9d | WHEN a prepayment equals the remaining principal THE SYSTEM SHALL close the debt with 0 remaining installments and null next due, for both effects and both schedule kinds, without regenerating the tail | debt: TestFullPrepaymentClosesDebt | — |
 | R21.14 | THE SYSTEM SHALL count an installment as paid when the cumulative principal paid reaches the cumulative scheduled principal through it, for `french` and `constant_principal` | debt: TestInstallmentsPaidByPrincipal | — |
 | R21.14c | WHEN two partial payments together cover one installment THE SYSTEM SHALL count one installment paid | debt: TestPartialPaymentsOneInstallment | — |
 | R21.14d | THE SYSTEM SHALL derive next due date and installment amount from the first unpaid installment | debt: TestNextDue | — |
-| R21.21 | THE SYSTEM SHALL assign each event a monotonic `seq` in the writing SQL transaction, replay events by `(on_date, seq)` and treat the highest `seq` as the latest | service: TestEventOrderBySeq (int) | — |
+| R21.21 | THE SYSTEM SHALL assign each event a monotonic `seq` in the writing SQL transaction | service: TestEventSeqAssigned (int) | — |
+| R21.21c | THE SYSTEM SHALL replay events ordered by `(on_date, seq)` | debt: TestReplayOrder | — |
+| R21.21d | THE SYSTEM SHALL treat the non-voided event with the highest `seq` as the latest | service: TestLatestEventBySeq (int) | — |
 | R21.21b | WHEN a payment and a prepayment share a date THE SYSTEM SHALL give the same state on every replay | debt: TestSameDayReplayDeterministic | — |
 | R21.22 | IF `record_debt_payment` targets an informal debt THEN THE SYSTEM SHALL accept only a `settlement` with principal above zero, no paying account, no costs and no prepayment, and reject others with `invalid_argument` | service: TestInformalPaymentRules | — |
 | R21.23 | IF all four amounts of a payment are zero THEN THE SYSTEM SHALL reject with `invalid_argument` | service: TestZeroPaymentRejected | — |
 | R21.15 | WHEN payments have been recorded THE SYSTEM SHALL report interest paid to date and interest still to pay per debt | service: TestInterestPaidAndToPay (int) | — |
-| R21.16 | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL record one event and return the first response | service: TestPaymentIdempotent (int) | — |
+| R21.16 | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL record one event | service: TestPaymentIdempotent (int) | — |
+| R21.16d | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL return the first response | service: TestPaymentReplayReturnsFirstResponse (int) | — |
 | R21.16b | IF the key was used with different input THEN THE SYSTEM SHALL answer `idempotency_conflict` | service: TestPaymentKeyConflict (int) | — |
 | R21.16c | WHEN two payments with one new key run concurrently THE SYSTEM SHALL record one event | service: TestPaymentConcurrentKey (int) | — |
 | R21.17 | WHEN `void_record` voids a debt that has no non-voided events THE SYSTEM SHALL set its `voided_at`, `void_reason` and `voided_source` | service: TestVoidDebtTombstone (int) | — |
