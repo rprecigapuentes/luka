@@ -1,6 +1,6 @@
 # Benchmark: finance APIs, data models and MCP servers
 
-Researched 2026-12-23 from public, official documentation only (no accounts, no API keys, no paid
+Researched 2026-12-23 (sections 1 to 4) and the same day (section 5, debts and investments) from public, official documentation only (no accounts, no API keys, no paid
 calls). Facts are paraphrased; each one links to where it was read. **unverified** marks a claim I
 could not confirm on a primary page (blocked docs, search snippets, or an absent page). Where a
 vendor's own docs were not readable, the source column says so.
@@ -245,3 +245,108 @@ IBKR and Sharesight docs were unreadable; Firefly's docs returned 403 so its fac
 search snippets and a generated client; Teller's transaction schema, Belvo's Colombian coverage,
 the normative FDX and Berlin Group texts, and the official Monarch and Copilot MCP tool lists were
 not read. None of these changes a decision above.
+
+## 5. Debts and investments (added 2026-12-23)
+
+The owner decided on 2026-12-23 that debts and investments enter the data model now. This section
+extends the benchmark; the decisions are ADRs [0005](../adr/0005-debt-model.md) and
+[0006](../adr/0006-investment-model.md). Same rules as above: paraphrased, sourced, **unverified**
+where I could not read the primary text. Formulas marked *(math)* are standard finance mathematics
+I derived, not quoted from a page.
+
+### 5.1 Debts: how other tools model them
+
+| Tool | Loan fields | Interest and payments | Gap for Luka |
+|---|---|---|---|
+| [YNAB loan accounts](https://support.ynab.com/en_us/loan-accounts-a-guide-HkNSkPHJi.md) | balance owed, rate, the lender's required payment, optional escrow flag | interest computed as balance times rate over 12; interest and escrow assumed paid before principal; editable per month ([handling interest](https://support.ynab.com/en_us/handling-interest-in-loan-accounts-a-guide-r1Y17LAkj.md)) | one rate with no convention; no schedule; no installments remaining |
+| [Firefly III liabilities](https://docs.firefly-iii.org/references/firefly-iii/account-types/) | type (loan, debt, mortgage), start date, initial amount, rate, interest period | does not compute interest; the user records it as a transaction ([tutorial](https://docs.firefly-iii.org/tutorials/finances/mortgage/)) | no schedule; meaning of the period field unverified |
+| [GnuCash loan assistant](https://code.gnucash.org/docs/C/gnucash-manual/trans-sched-loans.html) | principal, rate, type, start, term, months remaining, rate-change schedule | creates a scheduled transaction splitting principal and interest; escrow as separate schedules; no zero-rate loans | closest to what Luka needs; rates are nominal only |
+| [Actual](https://actualbudget.org/docs/budgeting/credit-cards/carrying-debt) | none; a card is an account with a negative balance | rollover category for carried debt | no interest model |
+| [Lunch Money accounts](https://support.lunchmoney.app/setup/accounts) | account type decides net-worth sign | a card payment is a transfer | no interest model |
+| Beancount and hledger | liability accounts; community generators write a static schedule of interest and principal postings ([hledger-tools](https://pypi.org/project/hledger_tools/0.1.1/)) | schedule becomes ordinary transactions | schedule is data, not recomputable after a prepayment |
+| [Splitwise](https://splitwise.readthedocs.io/en/latest/_modules/splitwise/expense.html) (informal debts) | each expense lists participants with `paid_share`, `owed_share` and a net balance, plus derived repayments | a settlement is a payment between two people (details unverified) | a group model; Luka needs a pairwise ledger per counterparty |
+
+**What none of them do, and Colombia needs:**
+
+1. **Rate convention.** Certified rates are effective annual (E.A.) ([Superfinanciera](https://www.superfinanciera.gov.co/publicaciones/10115014/superfinanciera-certifica-el-interes-bancario-corriente/)),
+   and the usury ceiling is 1.5 times the certified current bank rate ([FAQ](https://www.superfinanciera.gov.co/preguntas-frecuentes/12/12-tasas-de-interes/)).
+   Banks and cards also show monthly figures, and one bank's table even labels an effective monthly
+   rate as nominal ([example](https://bancofinandina.com/hubfs/Backup%20Sitefinity/Files/historial%20tasas%20y%20tarifas/tasas/85-tasas-vigentes-agosto-2024.pdf?hsLang=es)).
+   So a rate must be stored **as quoted, with its convention**, and converted exactly *(math)*:
+   monthly effective `i = (1+EA)^(1/12) − 1`; nominal monthly `NMV = 12·i`; `EA = (1+NMV/12)^12 − 1`.
+2. **Constant-installment (French) and constant-principal schedules** *(math)*: installment
+   `A = P·i / (1 − (1+i)^−n)`, interest `balance·i`, principal `A − interest`, the rounding residual
+   on the last payment so the balance ends at exactly zero. Insurance and fees ride along each
+   payment but never reduce principal (general practice; no primary source found, unverified).
+3. **Prepayment that reduces the installment or the term.** Colombian law lets the debtor prepay
+   without penalty and choose which effect applies, with a cap on large balances (Ley 1555 de 2012;
+   details from snippets, **unverified**, mortgages possibly excluded: [DIAN](https://normograma.dian.gov.co/dian/compilacion/docs/ley_1555_2012.htm)).
+   The schedule must therefore be **recomputed from the remaining balance** after each prepayment.
+4. **Cards with deferred purchases.** A purchase is split into the number of installments the
+   holder picks, financed at the card's rate; the number of installments cannot be fixed
+   unilaterally for domestic purchases (Circular Básica Jurídica, [old copy](https://cib.bnpparibas/app/uploads/sites/2/2023/05/circular-externa-048-de-2016-noviembre-25.pdf)).
+   I found no issuer page explaining Nu's or Rappi's minimum payment formula; both sell promotional
+   zero-interest installments at partner merchants ([Nu terms](https://cdn.nubank.com.br/colombia/credito/tc-msi-avianca.pdf)).
+   A card is therefore not one loan: it has a statement balance, a **list of deferred purchases each with its own installments, rate and remaining term**, and a revolving balance.
+5. **Informal debts.** A pairwise ledger per counterparty, signed entries, a settlement as an
+   opposite entry, never netting USD against COP without an explicit rate.
+
+### 5.2 Investments: how other tools model them
+
+| Tool | Positions and lots | Prices and valuation | Income and events | Provenance |
+|---|---|---|---|---|
+| [Wealthfolio](https://raw.githubusercontent.com/afadil/wealthfolio/main/crates/storage-sqlite/src/schema.rs) | `lots` (open date, original and remaining quantity and cost, cost-basis method, split ratio, closed flag) and `lot_disposals` (proceeds, cost, realized gain) | `assets.quote_mode` including manual, `quotes` per asset and day with `source` and `notes` | 14 activity types; per-row `fx_rate`; internal transfers keep cost basis ([release notes](https://newreleases.io/project/github/afadil/wealthfolio/release/v3.0.5)) | `source_type`, `source_system`, `source_record_id`, `notes`, `needs_review` |
+| [Ghostfolio](https://raw.githubusercontent.com/ghostfolio/ghostfolio/main/prisma/schema.prisma) | no lots; average-cost style performance | `MarketData` keyed by data source, symbol, date; a MANUAL data source | BUY, SELL, DIVIDEND, FEE, INTEREST, LIABILITY | free-text `comment` on orders, profiles and accounts, `url` on the symbol profile |
+| [Beancount](https://beancount.github.io/docs/how_inventories_work/) | lots with cost, date, label; booking method per account (strict, FIFO, LIFO, none) | `price` directive | income and splits are ordinary transactions | metadata keys |
+| [GnuCash](https://wiki.gnucash.org/wiki/SQL) | lots table; splits carry value and quantity | `prices` table | transactions | `slots` key/value |
+| [YNAB tracking accounts](https://support.ynab.com/en_us/tracking-investment-accounts-a-guide-r1Bzjxd05.md) | none: a balance updated by hand | none | none | none |
+| Firefly III, Lunch Money | balance-only investment accounts (details unverified) | none | none | none |
+
+No app found has a structured *recommended by* field or attached documents for an investment
+(only two schemas were read in full; absence elsewhere is unverified).
+
+**Colombian specifics found:**
+
+- **CDT interest withholding.** Retención en la fuente on financial yields comes from ET art. 395;
+  a secondary source gives 4% for fixed-income securities such as a CDT, 7% as the residual rate
+  (for example savings yields) and 2.5% for credit operations of supervised entities, citing Decreto
+  1625 de 2016 ([Gerencie](https://www.gerencie.com/retencion-en-la-fuente-en-el-pago-de-intereses.html)).
+  **Unverified against DIAN text**: the rate must be a stored, editable field per instrument, never a constant.
+  Gross interest, withholding and net are three separate amounts.
+- **GMF (4×1000).** Since 13 December 2024 natural persons get the 350 UVT monthly exemption without
+  marking an account, according to two DIAN rulings ([10715 of 2025](https://normograma.dian.gov.co/dian/compilacion/docs/oficio_dian_10715_2025.htm));
+  a 2026 Consejo de Estado suspension request has no outcome I could read. GMF is stored as its own fee line, never derived.
+- **Collective investment funds (FIC).** Holdings are units times a unit value that moves with returns
+  ([Superfinanciera](https://www.superfinanciera.gov.co/publicaciones/13136/guia-del-inversionista-13136/)),
+  so a fund fits the same shape as a stock: units plus a periodic unit-value quote.
+- **TES and bonds.** Dirty price includes accrued interest, clean price does not
+  ([normograma](https://normograma.com/keralty/compilacion/docs/resolucion_superfinanciera_0083_2008.htm));
+  the day-count convention for COP TES was not found (unverified).
+
+**Return mathematics** *(math, definitions cross-checked on [Tamarac](https://help.tamaracinc.com/help/content/tamarac_reporting/data_setup___calculations/calculations/understanding_performance_in_tamarac_reporting.htm) and [Portfolio Performance](https://help.portfolio-performance.info/en/concepts/performance/time-weighted))*:
+
+- **XIRR** is the rate `r` with `Σ CF_i / (1+r)^((d_i−d_0)/365) = 0` over dated flows, closing value as a final inflow; it answers "how did my money do".
+- **TWR** chains sub-period returns split at every external flow; it answers "how did the asset do".
+- **Realized** = proceeds − cost of the lots consumed (+ income); **unrealized** = market value − remaining cost.
+- **Multi-currency:** return in base currency = (1 + local return)·(1 + FX change) − 1, which needs the FX rate **stored on every flow**, not only on valuations (Wealthfolio keeps it per lot and per disposal).
+
+### 5.3 What Luka adopts for debts and investments
+
+| Adopt | From | Why |
+|---|---|---|
+| A **loan terms** record on a `loan` or `credit_card` account: principal, quoted rate and its **convention** (`ea`, `nmv`, `em`), term, installment count, schedule kind, first due date, insurance and fees; schedule and "remaining installments" **computed by pure functions**, never stored | GnuCash assistant for the shape, Colombian rules for the convention | Exact conversion, recomputation after prepayments, no stored schedule to go stale |
+| **Payment split** on every debt payment: principal, interest, insurance, fees | YNAB, Firefly, GnuCash | "How much of what I paid is interest" |
+| **Prepayment events** with an `effect` (`reduce_term`, `reduce_installment`) | Ley 1555 de 2012 | Matches how the owner can actually prepay |
+| **Installment plans on a card purchase**: each with its own rate, count, start and remaining | Colombian card practice | Nu and Rappi purchases are deferred one by one |
+| **Counterparties and informal debts**: pairwise signed ledger, settlements as opposite entries, per-currency | Splitwise (simplified) | Debts with friends |
+| **Assets** (class, currency, symbol, quote source), **lots** and **disposals**, **activities** (buy, sell, deposit, withdrawal, dividend, interest, coupon, fee, tax, split, transfer in and out), FX rate on every row | Wealthfolio | Real gains and cost basis; transfers keep cost |
+| **Prices table** by asset and day with `source` and `note`; **manual valuations** are prices with source `manual` | Wealthfolio, Ghostfolio, Beancount | Private investments have no market price |
+| **Instrument terms** for CDT, bonds, savings and private loans: rate and convention, term, maturity, payment frequency, withholding rate as data | Colombian rules | Expected interest and maturity alerts |
+| **Provenance**: `platform`, `recommended_by`, `notes`, `url` on each asset, `notes` on each activity; a documents table with path and hash | Wealthfolio, Ghostfolio (extended; nobody has `recommended_by`) | The owner's explicit requirement |
+| **Reports by code**: owed and interest share, payoff date, payoff simulation, portfolio value, allocation by class and currency, XIRR, TWR, realized and unrealized | Portfolio Performance definitions | "Money is computed by tested code" |
+
+**Not adopted:** a stored amortization schedule (Beancount generators), automatic price feeds or
+broker connections (paid or keyed services), tax filing logic beyond storing withholding and GMF
+amounts, Ghostfolio's lot-less cost average (the owner wants lots), a single global rate field with no convention.
+
+**Open verification items** (do not block the spec, but must be checked before the numbers are trusted): current text of Ley 1555 de 2012 and the mortgage exclusion; how card issuers compute the minimum payment; CDT and savings withholding rates against Decreto 1625 de 2016; COP TES day-count; the Consejo de Estado outcome on GMF.
