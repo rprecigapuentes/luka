@@ -22,4 +22,4 @@ The owner wants to stop paying late fees. The database knows payments after they
 - Do nothing: late fees continue.
 
 ## Consequences
-New package `internal/bills`, migration 0005, seven tools (19 now), a reminder job and migration 0005. Debts are renumbered to migration 0006. Holidays and channels other than ntfy remain open questions.
+New package `internal/bills`, migration 0005, seven tools (19 now) and a reminder job. Debts are renumbered to migration 0006. Holidays and channels other than ntfy remain open questions.
