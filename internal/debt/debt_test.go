@@ -441,3 +441,16 @@ func TestFeesToPayNetsPaid(t *testing.T) {
 		t.Errorf("floored at zero, got %d", over)
 	}
 }
+
+// Aggregate overflow (code audit round 1): per-installment totals can be
+// representable while their sum over the schedule is not.
+func TestScheduleRejectsAggregateOverflow(t *testing.T) {
+	r, _ := debt.ParseRate("0", debt.EM)
+	_, err := debt.Schedule(debt.Terms{
+		Principal: 2, Rate: r, Installments: 2, FirstDue: "2026-01-01", DueDay: 1,
+		InsuranceKind: "none", Fee: 4611686018427387904,
+	})
+	if err == nil || !strings.Contains(err.Error(), "fee") {
+		t.Fatalf("want an error naming fee, got %v", err)
+	}
+}
