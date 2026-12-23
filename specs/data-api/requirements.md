@@ -2,6 +2,7 @@
 feature: data-api
 spec_status: draft
 card_exception: personal repository; no company card or kanban id
+format_exception: this repository's established spec format (front matter above, no company nine-field header)
 harness: null
 ---
 
@@ -38,16 +39,17 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 | R12.4 | WHEN a synthetic version-3 database is migrated THE SYSTEM SHALL give the same balances, income and expense totals and allowance weeks as before | store: TestMigrateSameFigures (int) | — |
 | R12.5 | IF any statement of the migration fails THEN THE SYSTEM SHALL leave the database at version 3 and unchanged | store: TestMigrateRollsBackOnFailure (int, failure injected after each rebuild phase) | — |
 | R12.6 | IF `foreign_key_check` reports a row after the rebuild THEN THE SYSTEM SHALL abort the migration before commit | store: TestMigrateAbortsOnForeignKeyViolation (int) | — |
-| R12.7 | THE SYSTEM SHALL keep `transactions.category_id` and its index after migration 0004 and write nothing to it | store: TestCategoryColumnKeptUnused (int) | — |
-| R12.7b | WHEN migration 0005 runs THE SYSTEM SHALL drop `transactions.category_id` and keep every other row | store: TestMigrate0005DropsColumn (int) | — |
+| R12.7 | THE SYSTEM SHALL keep `transactions.category_id` and its index after migration 0004 | store: TestCategoryColumnKept (int) | — |
+| R12.7b | THE SYSTEM SHALL write nothing to `transactions.category_id` after migration 0004 | store: TestCategoryColumnNeverWritten (int) | — |
 | R12.8 | THE SYSTEM SHALL enforce foreign keys on every connection | store: TestForeignKeysOnEveryConnection (int) | — |
 | R12.8b | THE SYSTEM SHALL store timestamps as UTC RFC 3339 | store: TestTimestampFormat (int) | — |
 | R12.8c | THE SYSTEM SHALL store dates as `YYYY-MM-DD` | store: TestDateFormat (int) | — |
-| R12.9 | THE SYSTEM SHALL have an index whose first column is each foreign key column (including `transactions.category_id` until 0005) | store: TestForeignKeysIndexed (int, reads `sqlite_master`) | — |
+| R12.9 | THE SYSTEM SHALL have an index whose first column is each foreign key column (including the retained `transactions.category_id`) | store: TestForeignKeysIndexed (int, reads `sqlite_master`) | — |
 | R12.9b | THE SYSTEM SHALL have an index for each list filter column listed in the design | store: TestFilterColumnsIndexed (int) | — |
 | R12.10 | WHEN a synthetic version-3 database is migrated, exported (format 2) and imported into a fresh database THE SYSTEM SHALL reproduce every field of every exported table | export: TestRoundTripFullFields (int) | — |
 | R12.11 | WHEN `luka import` reads a format-1 export THE SYSTEM SHALL produce the same rows as migrating the database that wrote it | export: TestImportFormat1MatchesMigration (int) | — |
-| R12.12 | WHEN an export is imported THE SYSTEM SHALL restore `revision`, `baseline` and the `changes` ids, and the next write SHALL get a revision above every restored `rev` | export: TestImportRestoresRevision (int) | — |
+| R12.12 | WHEN an export is imported THE SYSTEM SHALL restore `revision`, `baseline` and the `changes` ids | export: TestImportRestoresRevision (int) | — |
+| R12.12b | WHEN a write follows an import THE SYSTEM SHALL give it a revision above every restored `rev` | export: TestWriteAfterImportMonotonic (int) | — |
 | R12.13 | THE SYSTEM SHALL NOT export OAuth data, API tokens, preview tokens or idempotency records | export: TestExportExcludesSecrets (int) | — |
 
 ## R13. Splits, status, categories, edits
@@ -74,7 +76,8 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 | R13.14 | WHEN `update_transaction` changes the amount of a single-entry expense or income THE SYSTEM SHALL change that entry and keep balances consistent | service: TestUpdateAmountSingleEntry (int) | — |
 | R13.14b | IF the amount of a split or transfer is changed THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestUpdateAmountRejectedForSplit (int) | — |
 | R13.15 | IF the transaction is voided THEN THE SYSTEM SHALL reject every change to it with `precondition_failed` | service: TestUpdateRefusedWhenVoided (int) | — |
-| R13.15b | IF any entry of the transaction is reconciled THEN THE SYSTEM SHALL reject changes to amount, account or date with `precondition_failed` and SHALL allow changes to description, payee, notes and category | service: TestUpdateReconciledFieldPolicy (int) | — |
+| R13.15b | IF any entry of the transaction is reconciled THEN THE SYSTEM SHALL reject changes to amount, account or date with `precondition_failed` | service: TestUpdateReconciledRejectsFrozenFields (int) | — |
+| R13.15c | IF any entry of the transaction is reconciled THEN THE SYSTEM SHALL allow changes to description, payee, notes and category | service: TestUpdateReconciledAllowsDescriptive (int) | — |
 | R13.16 | WHERE an entry has `foreign_amount`, `foreign_currency` and `fx_rate` THE SYSTEM SHALL store them as exact decimal strings | service: TestForeignFieldsStored (int) | — |
 | R13.17 | THE SYSTEM SHALL ignore foreign fields in every balance and total | ledger: TestForeignFieldsNotInBalances | — |
 | R13.18 | WHEN `search_transactions` is called with `text` THE SYSTEM SHALL match description, payee or notes case-insensitively, with at most 50 characters of search text | service: TestSearchText (int) | — |
@@ -102,6 +105,8 @@ budgets, goals, debt payoff plans, multiple users, webhooks, remote destructive 
 | R15.5 | WHEN `changes_since` is called with a revision THE SYSTEM SHALL return changes with a greater revision, at most 200 per page, in `(rev, id)` order | service: TestChangesSinceOrderAndBound (int) | — |
 | R15.5b | WHEN the first page is served THE SYSTEM SHALL fix a `watermark` equal to the current revision, return only changes up to it on every page, and give `next_cursor` while more remain | service: TestChangesWatermark (int) | — |
 | R15.5c | WHEN one revision's changes span two pages, or writes happen between pages THE SYSTEM SHALL lose no change up to the watermark and repeat none | service: TestChangesSpanningPagesAndConcurrentWrites (int) | — |
+| R15.8 | WHEN a client lists a resource THE SYSTEM SHALL return the `revision` read in the same SQL read transaction as the rows | service: TestListsReturnConsistentRevision (int) | — |
+| R15.9 | WHEN a client recovers from `snapshot_required` by listing every resource and then calling `changes_since` with the smallest `revision` it received THE SYSTEM SHALL let it reach the current state, applying a change only when its `rev` exceeds the row's `rev`, including with writes during the recovery | service: TestSnapshotThenChangesHandoff (int) | — |
 | R15.5d | THE SYSTEM SHALL return `watermark` as the value clients pass as `since` next time, and only once the last page is served | service: TestChangesWatermarkOnLastPage (int) | — |
 | R15.6 | WHEN `changes_since` is called with a revision lower than the migration baseline THE SYSTEM SHALL answer `snapshot_required: true` | service: TestChangesBeforeBaseline (int) | — |
 | R15.7 | THE SYSTEM SHALL log for each change the source (`mcp`, `rest`, `cli`, `import`), the scope and before and after values of the changed fields only, never notes text or tokens | service: TestChangeLogMinimal (int) | — |
@@ -159,10 +164,12 @@ stored only as a SHA-256 hash, revocable by `luka token revoke`. OAuth tokens fo
 | R18.2 | WHEN an OAuth access token for `/mcp` is sent to `/v1` THE SYSTEM SHALL answer 401 | api: TestOAuthTokenRejectedOnV1 (int) | — |
 | R18.3 | WHEN a PAT is sent to `/mcp` THE SYSTEM SHALL answer 401 | httpserver: TestPATRejectedOnMCP (int) | — |
 | R18.4 | WHEN a PAT with only the read scope calls a write operation THE SYSTEM SHALL answer 403 `insufficient_scope` | api: TestReadScopeCannotWrite | — |
-| R18.5 | THE SYSTEM SHALL store only the PAT hash and SHALL never log a token | auth: TestPATStoredHashedNeverLogged (int) | — |
+| R18.5 | THE SYSTEM SHALL store only the PAT hash | auth: TestPATStoredHashed (int) | — |
+| R18.5b | THE SYSTEM SHALL never log a token | auth: TestPATNeverLogged (int) | — |
 | R18.6 | WHEN a PAT is revoked or expired THE SYSTEM SHALL answer 401 for it | auth: TestPATRevokedExpired (int) | — |
 | R18.7 | THE SYSTEM SHALL serve `GET /v1/accounts`, `/categories`, `/transactions`, `/transactions/{id}`, `/balances`, `/allowance`, `/changes`, `/summary` per the OpenAPI document | api: TestReadEndpoints (int) | — |
 | R18.8 | THE SYSTEM SHALL serve `POST /v1/transactions` (expense, income, transfer, split by `kind`), `PATCH /v1/transactions/{id}`, `POST /v1/transactions/{id}/void`, `POST /v1/accounts`, `POST /v1/categories`, `POST /v1/reconciliations`, `POST /v1/imports` with 201 for creation and 200 for replay | api: TestWriteEndpoints (int) | — |
+| R18.8b | WHEN `POST /v1/reconciliations` creates a new assertion THE SYSTEM SHALL answer 201; for a replacing assertion, mark, unmark or an idempotent replay it SHALL answer 200 | api: TestReconciliationStatusCodes (int) | — |
 | R18.9 | WHEN a list is requested THE SYSTEM SHALL return at most `limit` rows (default 50, maximum 200) ordered by a unique key, with `next_cursor` while more remain | api: TestPaginationBounds (int) | — |
 | R18.10 | WHEN rows share a sort key and are not modified between pages THE SYSTEM SHALL return each exactly once | api: TestPaginationStableUnmodified (int) | — |
 | R18.10b | WHEN a row's sort key is changed between pages THE SYSTEM MAY repeat or skip that row, and clients SHALL use `/changes` for exact sync (documented in OpenAPI) | api: TestPaginationModifiedRowsDocumented (int, moves one unseen row behind and one seen row ahead of the cursor and asserts all other rows once) | — |
@@ -177,7 +184,8 @@ stored only as a SHA-256 hash, revocable by `luka token revoke`. OAuth tokens fo
 | R18.17b | IF an unexpected error occurs THEN THE SYSTEM SHALL log the cause with the same request id | api: TestInternalErrorLoggedWithID | — |
 | R18.18 | IF a body exceeds 1 MiB THEN THE SYSTEM SHALL answer 413 `too_large` | api: TestBodyLimit | — |
 | R18.19 | WHEN a PAT sends more than 600 requests in a minute THE SYSTEM SHALL answer 429 with `Retry-After` for that PAT | api: TestRateLimitPerPAT | — |
-| R18.19b | WHEN one PAT is limited THE SYSTEM SHALL keep serving another, and WHEN the minute passes SHALL serve the first again | api: TestRateLimitIsolationAndRecovery | — |
+| R18.19b | WHEN one PAT is limited THE SYSTEM SHALL keep serving another | api: TestRateLimitIsolation | — |
+| R18.19d | WHEN the minute passes THE SYSTEM SHALL serve a limited PAT again | api: TestRateLimitRecovery | — |
 | R18.19c | WHEN more than 60 requests with invalid or missing tokens arrive in a minute THE SYSTEM SHALL answer 429 to unauthenticated requests before any token lookup | api: TestPreAuthFloodBound | — |
 | R18.20 | THE SYSTEM SHALL abandon a request after 10 seconds and answer 503 `timeout` | api: TestDeadlineAnswers503 (int) | — |
 | R18.20b | WHEN a request is abandoned THE SYSTEM SHALL leave no partial write | api: TestDeadlineNoPartialWrite (int) | — |

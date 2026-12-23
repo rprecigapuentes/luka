@@ -10,7 +10,7 @@ with `luka:read` and `luka:write` scopes.
 ## Decision
 `luka serve` adds `/v1` resources (accounts, categories, transactions, balances, allowance,
 changes) on the same service layer, authenticated by **personal access tokens** (`luka token create`, hash stored, scope read or write, expiry, revocable). OAuth tokens for `/mcp` are not accepted on `/v1` and the reverse, which keeps the audience rule of the remote spec (R9.7) and the phone connector untouched. Rules: opaque
-cursor pagination; `changed_since`; `Idempotency-Key` header and `external_id`; problem-style error
+cursor pagination; `since` (change stream); `Idempotency-Key` header and `external_id`; problem-style error
 bodies with a stable `code` and the offending `field`; money as `{amount, currency}` strings;
 entry amounts signed from the account's point of view; additive changes only within `/v1`; an
 OpenAPI 3.1 document served and used in contract tests.

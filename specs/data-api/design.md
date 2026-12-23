@@ -20,7 +20,7 @@ Requirements: [requirements.md](requirements.md). Decisions: [ADRs](../../docs/a
 
 | Table | Contract |
 |---|---|
-| `transactions` | existing columns plus `status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','pending'))`, `payee TEXT`, `notes TEXT`, `external_id TEXT`, `external_account_id TEXT REFERENCES accounts(id)`, `import_batch_id TEXT REFERENCES import_batches(id)`, `updated_at TEXT NOT NULL`, `rev`. `seq` and `idempotency_key UNIQUE` kept. `category_id` kept, unused (R12.7) |
+| `transactions` | existing columns plus `status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','pending'))`, `payee TEXT`, `notes TEXT`, `external_id TEXT`, `external_account_id TEXT REFERENCES accounts(id)`, `import_batch_id TEXT REFERENCES import_batches(id)`, `updated_at TEXT NOT NULL`, `rev`. `seq` and `idempotency_key UNIQUE` kept. `category_id` kept, unused and indexed (R12.7); dropping it is a later phase |
 | `entries` | existing columns (`id`, `transaction_id`, `account_id`, `amount`, `currency`) plus `category_id TEXT REFERENCES categories(id)`, `reconciled_at TEXT`, `foreign_amount TEXT`, `foreign_currency TEXT`, `fx_rate TEXT`, `rev`. `CHECK ((foreign_amount IS NULL) = (foreign_currency IS NULL))` |
 | `categories` | existing plus `parent_id TEXT REFERENCES categories(id) CHECK (parent_id <> id)`, `rev` |
 | `accounts`, `allowance_rules` | `rev`, `updated_at` |
@@ -34,7 +34,7 @@ Requirements: [requirements.md](requirements.md). Decisions: [ADRs](../../docs/a
 
 `transactions.external_account_id` is the account of the imported line (set together with `external_id`, null otherwise; both set or both null by `CHECK`). Uniqueness: `CREATE UNIQUE INDEX transactions_external ON transactions (external_account_id, external_id) WHERE external_id IS NOT NULL`. The service inserts the transaction and its entries in one SQL transaction; a duplicate raises the unique error, which imports map to a skipped duplicate and other writes to `conflict`. Duplicates inside one input are detected before insertion.
 
-Indexes (R12.9): `transactions(date) WHERE voided_at IS NULL`; `transactions(status) WHERE status='pending'`; `transactions(category_id)` (until 0005); `transactions(payee)`;
+Indexes (R12.9): `transactions(date) WHERE voided_at IS NULL`; `transactions(status) WHERE status='pending'`; `transactions(category_id)`; `transactions(payee)`;
 `transactions(import_batch_id)`; `transactions(rev)`; `entries(transaction_id)`; `entries(account_id, transaction_id)`; `entries(category_id)`;
 `entries(rev)`; `categories(parent_id)`; `balance_assertions(account_id)`; `changes(rev, id)`; `changes(entity, entity_id)`; the unique `transactions_external`.
 
@@ -48,7 +48,7 @@ Indexes (R12.9): `transactions(date) WHERE voided_at IS NULL`; `transactions(sta
 
 `commit` (one SQL transaction): `UPDATE schema_meta SET revision = revision + 1`, read it, write rows with `rev = revision`, insert one `changes` row per changed row. Reads never write.
 The log is derived data; it is exported but never read back to reconstruct state. For revisions below `baseline`, `changes_since` answers `snapshot_required`.
-`before` and `after` hold only the changed fields; `notes` and tokens are replaced by `"[redacted]"` (R15.7).
+Recovery protocol (R15.8, R15.9): every list and `/balances` response carries `revision`, read in the same read transaction. A client below the baseline (or starting fresh) lists every resource, keeps the smallest `revision` it saw, then pages `changes_since` from it, applying a change only if its `rev` is greater than the stored row's. `before` and `after` hold only the changed fields; `notes` and tokens are replaced by `"[redacted]"` (R15.7).
 
 ### Domain rules
 
@@ -73,7 +73,7 @@ Read-only enforcement stays in the shared registry filter: not listed **and** no
 - Every handler: body limit 1 MiB (`http.MaxBytesReader`), context deadline 10 s propagated to SQL (`ExecContext`), `Cache-Control: no-store`, no compression middleware, request id header `X-Request-Id`, token bucket per PAT hash (600/min, isolated per token), and a global bound of 60 failed or missing-token requests per minute checked **before** the token lookup (429). Writes are one SQL transaction so a deadline leaves no partial write.
 - **Idempotency (all creating POSTs):** the `Idempotency-Key` header is claimed by inserting an `idempotency_records` row in the **same SQL transaction** as the write (operation name, SHA-256 of the canonical body, final status and response JSON). Same key, operation and body → the stored response with 200 and no write, whatever happened to the resource since; same key with another operation or body → `idempotency_conflict`; a concurrent loser hits the primary-key violation, rolls back, re-reads the winner's row and returns it. For transaction POSTs the key is also written to `transactions.idempotency_key` (global per installation, shared with the tools). An import commit under a key that already succeeded returns the stored response without touching the consumed token. Retention: forever.
 - **Cursors:** `base64url(json{k: last key, f: filter hash, w: watermark, m: HMAC})` signed with the session key. Lists order by a unique tuple (`(date, id)`, `(rev, id)`, `id`). A keyset read is not a snapshot: a row whose sort key changes between pages may repeat or be skipped (R18.10b, documented); clients needing exactness use `/changes`. **Change stream:** the first page fixes `watermark` = current revision; every page returns only changes with `rev <= watermark`, ordered `(rev, id)`, the cursor carries the last `(rev, id)` and the watermark, and `watermark` is returned as the value to pass as `since` next time (valid only once `next_cursor` is null). A revision's changes spanning pages are safe because the cursor orders by `(rev, id)` and the watermark does not move.
-- **Routes:** `GET /v1/accounts`, `/categories`, `/transactions?from&to&account&category&status&q&limit&cursor`, `/transactions/{id}`, `/balances`, `/allowance?date`, `/changes?since&cursor`, `/summary?from&to`; `POST /v1/accounts` (201), `/categories` (201), `/transactions` (201; `kind` `expense|income|transfer|split`), `/transactions/{id}/void` (200), `/reconciliations` (200), `/imports` (preview 200 or commit 201 by `confirm_token`); `PATCH /v1/transactions/{id}` (200). Schemas are in `openapi.json`.
+- **Routes:** `GET /v1/accounts`, `/categories`, `/transactions?from&to&account&category&status&q&limit&cursor`, `/transactions/{id}`, `/balances`, `/allowance?date`, `/changes?since&cursor`, `/summary?from&to`; `POST /v1/accounts` (201), `/categories` (201), `/transactions` (201; `kind` `expense|income|transfer|split`), `/transactions/{id}/void` (200), `/reconciliations` (201 for a new assertion, 200 for replace, mark, unmark and replay), `/imports` (preview 200 or commit 201 by `confirm_token`); `PATCH /v1/transactions/{id}` (200). Schemas are in `openapi.json`.
 - Money: `{"amount":"35000.00","currency":"COP"}`; entry amounts are signed from the account's side.
 
 ## Failure matrix
@@ -91,12 +91,12 @@ Read-only enforcement stays in the shared registry filter: not listed **and** no
 
 | Threat | Case | Control | Status |
 |---|---|---|---|
-| Spoofing | Stolen PAT or OAuth token | hashes at rest, expiry, revoke, separate audiences, never logged | tested (R18.2, R18.3, R18.5, R18.6) |
-| Tampering | Edit or void history through a bug or injected text | no deletes, change log, reconciled rows immutable, imports are data, bulk void not remote | tested (R13.15, R15.*, R16.9) |
-| Repudiation | "I never recorded that" | `changes` with source and scope | tested (R15.7) |
-| Information disclosure | Financial JSON cached or compressed over TLS; notes in logs; over-broad token | `no-store`, no compression, redacted log fields, read scope | tested (R18.21, R15.7) |
-| Denial of service | Large body, expensive search, token flood, long query | 1 MiB, 50-char search over bounded rows, 600/min, 10 s deadline, 500-row imports | tested (R16.1, R18.18–R18.20); behind a proxy the limiter keys on the PAT, not the IP |
-| Elevation | Read token writes; MCP token used on REST | scope checks in one shared place; audience separation | tested (R17.13, R18.4) |
+| Spoofing | Stolen PAT or OAuth token | hashes at rest, expiry, revoke, separate audiences, never logged | planned tests R18.2, R18.3, R18.5, R18.5b, R18.6 |
+| Tampering | Edit or void history through a bug or injected text | no deletes, change log, reconciled rows immutable, imports are data, bulk void not remote | planned tests R13.15, R15.*, R16.9, R16.9b |
+| Repudiation | "I never recorded that" | `changes` with source and scope | planned test R15.7 |
+| Information disclosure | Financial JSON cached or compressed over TLS; notes in logs; over-broad token | `no-store`, no compression, redacted log fields, read scope | planned tests R18.21, R18.21b, R15.7 |
+| Denial of service | Large body, expensive search, token flood, long query | 1 MiB, 50-char search over bounded rows, 600/min, 10 s deadline, 500-row imports | planned tests R16.1, R18.18–R18.20b, R18.19c; behind a proxy the limiter keys on the PAT, not the IP |
+| Elevation | Read token writes; MCP token used on REST | scope checks in one shared place; audience separation | planned tests R17.13, R17.13b, R18.4 |
 | Prompt injection | Imported payee or notes tell the agent to act | text returned marked as data in tool descriptions; no tool executes text; writes still need the key and scope | partly verified: depends on client behavior, unverified |
 
 ## Testing
