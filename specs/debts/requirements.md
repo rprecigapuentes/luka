@@ -21,7 +21,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 
 - The 12 original tools and the data-api tools keep behavior; `TestNetWorth` is untouched; `balances.net_worth` keeps its meaning.
 - **No floats for money.** Money is minor units; rates are exact decimals (`math/big`); a rate is a percentage string (`"28.5"` = 28.5 percent a year). Rounding: half-even, to minor units for money, 12 decimals for periodic rates.
-- Every new write tool takes an `idempotency_key`. Keys, request hashes and the **original response** are stored in `idempotency_records` (migration 0004) in the same SQL transaction as the write; the same key and input returns the stored response, whatever happened since; different input is `conflict`.
+- Every new write tool takes an `idempotency_key`. Keys, request hashes and the **original response** are stored in `idempotency_records` (migration 0004) in the same SQL transaction as the write; the same key and input returns the stored response, whatever happened since; different input is `idempotency_conflict`.
 - Every row written by these tools stores its write origin in `source` (`mcp`, `cli`, `import`).
 - Corrections never delete: events and debts get `voided_at` and stay.
 - Free text (names, notes) is data; no tool acts on it. Limits: names 200, notes 2,000 characters.
@@ -47,7 +47,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R20.1b | IF a rate has more than 8 fractional digits, is negative, or has another convention THEN THE SYSTEM SHALL reject it | debt: TestParseRateRejects | — |
 | R20.2 | WHEN a rate is converted to the effective monthly rate THE SYSTEM SHALL match the reference vectors in `testdata/rates.json` to 12 decimals | debt: TestMonthlyRateVectors | — |
 | R20.3 | WHEN an `ea` rate is converted to `nmv` and back THE SYSTEM SHALL return the original within 1e-9 as a fraction | debt: TestEANMVRoundTrip | — |
-| R20.4 | WHEN the rate is zero and the schedule is `french` or `constant_principal` THE SYSTEM SHALL produce no interest and principal installments equal except that the last takes the rounding residual | debt: TestZeroRateAmortizing (vector: principal 100 over 3 installments gives 33, 33, 34) | — |
+| R20.4 | WHEN the rate is zero THE SYSTEM SHALL produce no interest and principal `floor(P/n)` on each installment before the last, the last taking the remainder | debt: TestZeroRateAmortizing (vector: 100 over 3 gives 33, 33, 34) | — |
 | R20.5 | WHEN a French schedule is generated THE SYSTEM SHALL match the reference schedules in `testdata/french.json` in every installment | debt: TestFrenchVectors | — |
 | R20.6 | WHEN a constant-principal schedule is generated THE SYSTEM SHALL match `testdata/constant_principal.json` | debt: TestConstantPrincipalVectors | — |
 | R20.7 | THE SYSTEM SHALL end every schedule with a balance of exactly zero by putting the rounding residual on the last installment | debt: TestScheduleEndsAtZero | — |
@@ -55,10 +55,11 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R20.8b | WHEN insurance is `fixed` or a per-installment fee is set THE SYSTEM SHALL add it to each installment | debt: TestFixedInsuranceAndFee | — |
 | R20.8c | THE SYSTEM SHALL NOT let insurance or fees reduce principal | debt: TestInsuranceNeverReducesPrincipal | — |
 | R20.13 | THE SYSTEM SHALL accept the schedule kinds `french` and `constant_principal` only and reject others with `invalid_argument` naming `schedule_kind` | debt: TestScheduleKindsSupported | — |
-| R20.14 | THE SYSTEM SHALL set the last installment's principal to the remaining balance, which is never negative | debt: TestLastInstallmentResidual (vector: principal 100 over 3 installments gives 33, 33, 34) | — |
-| R20.15 | IF any installment before the last would carry zero or negative principal THEN THE SYSTEM SHALL reject with `invalid_argument` naming `installments` (vector: principal 2 minor units over 3 installments) instead of storing the debt | debt: TestNonAmortizingRejected | — |
+| R20.14 | THE SYSTEM SHALL set the last installment's principal to the remaining balance (French) or the remainder of `P − (n−1)·floor(P/n)` (constant principal and zero rate), and it SHALL be positive | debt: TestLastInstallmentResidual (vectors: 100 over 3 gives 33, 33, 34; French vector in `french.json`) | — |
+| R20.15 | IF any installment before the last would carry principal at or below zero, or above the remaining balance, or `floor(P/n)` is zero THEN THE SYSTEM SHALL reject with `invalid_argument` naming `installments` instead of storing the debt (vectors: principal 2 over 3, principal 3 over 5) | debt: TestNonAmortizingRejected | — |
 | R20.15b | THE SYSTEM SHALL stop every schedule generation and replay at 600 periods, and a regeneration that cannot amortize SHALL fail with `precondition_failed` | debt: TestNoInfiniteSchedule | — |
 | R20.16 | IF a payment amount (principal, interest, insurance or fees) or the per-installment fee is negative THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestNegativeAmountsRejected | — |
+| R20.8d | IF `insurance_value` is negative, not a decimal with at most 4 fractional digits (`per_mille_balance`) or not whole minor units (`fixed`), or is present when `insurance_kind` is `none` THEN THE SYSTEM SHALL reject naming `insurance_value` | debt: TestInsuranceValueValidation | — |
 | R20.9 | WHEN installment dates are generated THE SYSTEM SHALL use the due day, clamped to the last day of shorter months | debt: TestDueDatesClamped | — |
 | R20.10 | IF principal is not positive THEN THE SYSTEM SHALL reject with `invalid_argument` naming `principal` | debt: TestPrincipalValidation | — |
 | R20.10b | IF installments are below 1 or above 600 THEN THE SYSTEM SHALL reject naming `installments` | debt: TestInstallmentsValidation | — |
@@ -98,11 +99,12 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.22 | IF `record_debt_payment` targets an informal debt THEN THE SYSTEM SHALL accept only a `settlement` with principal above zero, no paying account, no costs and no prepayment, and reject others with `invalid_argument` | service: TestInformalPaymentRules | — |
 | R21.23 | IF all four amounts of a payment are zero THEN THE SYSTEM SHALL reject with `invalid_argument` | service: TestZeroPaymentRejected | — |
 | R21.15 | WHEN payments have been recorded THE SYSTEM SHALL report interest paid to date and interest still to pay per debt | service: TestInterestPaidAndToPay (int) | — |
-
 | R21.16 | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL record one event and return the first response | service: TestPaymentIdempotent (int) | — |
 | R21.16b | IF the key was used with different input THEN THE SYSTEM SHALL answer `idempotency_conflict` | service: TestPaymentKeyConflict (int) | — |
 | R21.16c | WHEN two payments with one new key run concurrently THE SYSTEM SHALL record one event | service: TestPaymentConcurrentKey (int) | — |
 | R21.17 | WHEN `void_record` voids a debt that has no non-voided events THE SYSTEM SHALL set its `voided_at`, `void_reason` and `voided_source` | service: TestVoidDebtTombstone (int) | — |
+| R21.17g | IF `void_record` targets an already voided debt or event THEN THE SYSTEM SHALL reject with `precondition_failed` and keep its reason | service: TestVoidAlreadyVoidedRejected (int) | — |
+
 | R21.17d | WHEN a debt is voided THE SYSTEM SHALL exclude it from summaries and simulations | service: TestVoidedDebtExcluded (int) | — |
 | R21.17e | WHEN an event is voided THE SYSTEM SHALL store its `void_reason` and `voided_source` | service: TestVoidEventStoresReason (int) | — |
 | R21.17f | IF `void_record` is called with a key used for different input THEN THE SYSTEM SHALL answer `idempotency_conflict` | service: TestVoidRecordKeyConflict (int) | — |
@@ -111,7 +113,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.20b | WHERE a prepayment is on a `constant_principal` debt THE SYSTEM SHALL under `reduce_term` keep the principal per installment and under `reduce_installment` recompute it over the remaining count | debt: TestPrepaymentConstantPrincipal | — |
 | R21.17b | IF the debt has non-voided events THEN THE SYSTEM SHALL reject voiding it with `precondition_failed` | service: TestVoidDebtWithEventsRejected (int) | — |
 | R21.17c | WHEN `void_record` is replayed with its key THE SYSTEM SHALL return the first response | service: TestVoidRecordIdempotent (int) | — |
-| R21.18 | IF `void_transaction` is called on the purchase of an active card plan THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to void the plan first | service: TestVoidPlanPurchaseRejected (int) | — |
+| R21.18 | IF `void_transaction` is called on the purchase of a non-voided card plan (open or closed) THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to void the plan first | service: TestVoidPlanPurchaseRejected (int) | — |
 | R21.18b | WHEN a card plan is voided THE SYSTEM SHALL leave its purchase transaction unchanged | service: TestVoidPlanKeepsPurchase (int) | — |
 
 ## R22. Card installment plans and informal debts
@@ -142,7 +144,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R23.2c | THE SYSTEM SHALL report `total_owed` as remaining principal plus interest to pay, and remaining insurance and fees separately as `fees_to_pay` | service: TestTotalOwedDefinition (int) | — |
 | R23.3 | WHEN `simulate_payoff` is called with an extra monthly amount THE SYSTEM SHALL return the new payoff date and total interest, and the interest saved against the current plan | service: TestSimulatePayoffExtra (int) | — |
 | R23.1b | WHEN `debts_summary` is called THE SYSTEM SHALL list per counterparty and currency the net of `i_owe` and `owed_to_me` informal principal with its direction | service: TestCounterpartyBalancesInSummary (int) | — |
-| R23.1c | THE SYSTEM SHALL exclude `owed_to_me` informal debts from `simulate_payoff` and from the owed totals | service: TestOwedToMeExcludedFromPayoff (int) | — |
+| R23.1c | THE SYSTEM SHALL exclude informal debts from `simulate_payoff` and `owed_to_me` informal debts from the owed totals | service: TestInformalExcludedFromPayoff (int) | — |
 | R23.3b | IF the selected debts have different currencies THEN `simulate_payoff` SHALL reject with `invalid_argument` naming `debt_ids` | service: TestSimulateMixedCurrenciesRejected | — |
 | R23.4 | WHEN `simulate_payoff` is called with a one-time prepayment and an effect THE SYSTEM SHALL return the same figures for it | service: TestSimulatePayoffPrepayment (int) | — |
 | R23.5 | WHEN `simulate_payoff` runs THE SYSTEM SHALL write nothing | service: TestSimulateWritesNothing (int) | — |
@@ -155,7 +157,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 |---|---|---|---|
 | R24.1 | THE SYSTEM SHALL expose `record_debt`, `record_debt_payment`, `debts_summary`, `simulate_payoff` and `void_record` | tools: TestDebtToolsRegistered | — |
 | R24.2 | THE SYSTEM SHALL mark `debts_summary` and `simulate_payoff` read-only and the other three writes | tools: TestDebtToolsRisk | — |
-| R24.3 | THE SYSTEM SHALL set on every tool `readOnlyHint` true for reads and false for writes, `destructiveHint` false, `openWorldHint` false, and `idempotentHint` true for reads and for `void_record` only | tools: TestAnnotationsAllTools | — |
+| R24.3 | THE SYSTEM SHALL set on every tool `readOnlyHint` true for reads and false for writes, `destructiveHint` false, `openWorldHint` false, and `idempotentHint` true for reads and for set-state writes (here `void_record`) | tools: TestAnnotationsAllTools | — |
 | R24.4 | WHILE write tools are disabled THE SYSTEM SHALL not list the three write tools | mcpserver: TestReadOnlyHidesDebtWrites | — |
 | R24.4b | WHILE write tools are disabled THE SYSTEM SHALL reject a direct call to them | mcpserver: TestReadOnlyRejectsDebtCalls | — |
 | R24.5 | THE SYSTEM SHALL keep each tool description under 600 characters | tools: TestDebtDescriptionLength | — |
