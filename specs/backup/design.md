@@ -1,6 +1,6 @@
 ---
 feature: backup
-spec_status: draft
+spec_status: approved
 harness: null
 ---
 
@@ -40,7 +40,7 @@ The server only reads; the client never writes to the server except the acknowle
 1. Validate: URL is `https` or loopback; token file exists, non-empty, mode `0600` (R35.1b, R35.1c). Take the directory lock `D/.lock` (R35.8). Remove stale `D/tmp-*` (R35.5b). If `daily/luka-<today>.tar` exists, exit 0 (R35.6).
 2. `GET` with the bearer header, 5-minute timeout, body capped at 256 MiB, into `D/tmp-<random>/archive.tar` (R35.1, R35.1e). Non-200: exit non-zero keeping everything (R35.7).
 3. Compute SHA-256 while downloading; compare with `X-Luka-Archive-SHA256`; mismatch or missing header discards (R35.2, R35.2b).
-4. Extract to a temporary directory with path checks (only regular files, no `..`, no absolute paths; R35.3b); verify manifest checksums (R35.3).
+4. Extract to a temporary directory with path checks (only regular files, no `..`, no absolute paths; R35.3b); verify `checksums.json` (R35.3).
 5. **Round trip** (R35.4): import into a new SQLite file in the temporary directory with the same `export.Import` the server uses (so schema validation and domain rules apply), export it again, and compare every table's rows with the extracted ones (canonical JSON per row, order by primary key). Any difference or error discards (R35.4b).
 6. `fsync` the archive, rename into `D/daily/luka-YYYY-MM-DD.tar` (same filesystem as the temporary file, since both are under `D`; R35.5); if `monthly/luka-YYYY-MM.tar` does not exist, hard-link it there, or copy to a temporary file, sync and rename (R36.2, R35.5b).
 7. Rotate (the directory is synced first, R35.5c; an archive whose revision is below the newest kept copy's is quarantined instead of rotated in, R35.11; a format newer than the client supports is refused, R35.10): keep the 14 newest `daily/luka-*.tar` and the 6 newest `monthly/luka-*.tar`, deleting only after the new copy is in place (R36.1–R36.3); other files are ignored (R36.7).
@@ -54,11 +54,13 @@ Dates come from the local clock; `Persistent=true` makes a machine that was off 
 
 Stow package `luka-backup/`:
 
-- `.config/systemd/user/luka-backup.service`: `Type=oneshot`, `After=network-online.target`, `Wants=network-online.target`, `EnvironmentFile=%h/.config/luka/backup.env` (`LUKA_URL`, `LUKA_TOKEN_FILE`, `LUKA_BACKUP_DIR`), `Restart=on-failure`, `RestartSec=30min` (R38.2b), `ExecStart=%h/.local/bin/luka backup pull --url ${LUKA_URL} --token-file ${LUKA_TOKEN_FILE} --dir ${LUKA_BACKUP_DIR}`, `OnFailure=luka-backup-notify.service`.
-- `.config/systemd/user/luka-backup.timer`: `OnBootSec=3min`, `OnCalendar=daily`, `Persistent=true`, `[Install] WantedBy=timers.target`.
+- `.config/systemd/user/luka-backup.service`: `Type=oneshot`, `After=network-online.target`, `Wants=network-online.target`, `EnvironmentFile=%h/.config/luka/backup.env` (`LUKA_URL`, `LUKA_TOKEN_FILE`, `LUKA_BACKUP_DIR`), `ExecStart=%h/.local/bin/luka backup pull --url ${LUKA_URL} --token-file ${LUKA_TOKEN_FILE} --dir ${LUKA_BACKUP_DIR}`, `OnFailure=luka-backup-notify.service`.
+- `.config/systemd/user/luka-backup.timer`: `OnBootSec=3min`, `OnCalendar=daily`, `OnCalendar=hourly` (retries, R38.2b), `Persistent=true`, `[Install] WantedBy=timers.target`.
 - `.config/systemd/user/luka-backup-notify.service` and `.local/bin/luka-backup-notify`: `notify-send` with the failure line; if `~/.config/luka/ntfy.env` exists, `curl` posts to the topic with the Bearer token passed through a header file, never on the command line (R38.6b).
 - `README.md` and a section in `SYSTEMD.md`: create the token on the server (`luka token create --scope export --days 365`), write `~/.config/luka/backup.env` and the token file (`chmod 600`), `stow luka-backup`, `systemctl --user enable --now luka-backup.timer`.
 - Checks (`check-units.sh`, `check-notify.sh`): `systemd-analyze --user verify`, grep that no URL or token is in the package, and the notifier against a local fake HTTP server (R38).
+
+Amendments to approved specs are owned by tasks: data-api `api_tokens` schema and the `export` scope (BK-T3, with a note in data-api D-T11) and bills R33.5 reading "nothing to report" without the stale-backup line (BK-T8).
 
 The `luka` binary on the PCs is built from this repository (`go build ./cmd/luka`, installed to `~/.local/bin`); the runbook says how.
 
@@ -67,7 +69,7 @@ The `luka` binary on the PCs is built from this repository (`go build ./cmd/luka
 1. Pick a copy: `ls ~/Backups/luka/daily ~/Backups/luka/monthly`.
 2. Extract: `mkdir restore && tar -xf luka-YYYY-MM-DD.tar -C restore`.
 3. **Local:** `luka import --dir restore --db ~/luka-restored.db`, then `luka serve` against it; compare `balances` with what the owner remembers.
-4. **New server:** install the binary and service as in the deploy docs, copy the extracted directory, run `luka import`, start the service, create OAuth and export tokens again (they are never exported), re-register the MCP connector, run the restic restore only if the off-site copy is newer.
+4. **New server:** install the binary and service as in the deploy docs, copy the extracted directory, run `luka import`, start the service, create OAuth and export tokens again (they are never exported), re-register the MCP connector, run the restic restore only if the off-site copy is newer. After the server is restored from an older copy, the first pull on each PC needs `luka backup pull --accept-regression` once (R35.12), because the restored revision is below the newest kept copy's.
 5. Check: schema version, row counts per table from the manifest, `luka backup status`.
 
 ## Threat model (STRIDE, short)
@@ -75,9 +77,9 @@ The `luka` binary on the PCs is built from this repository (`go build ./cmd/luka
 | Threat | Case | Control | Status |
 |---|---|---|---|
 | Spoofing | someone fetches the export | `export` PAT, hashed, expiring, revocable; 401 otherwise | planned tests R34.7, R34.9 |
-| Tampering | a corrupted or altered download replaces a good copy | archive hash, manifest hash, round-trip verification, atomic rename | planned tests R35.2, R35.3, R35.4b |
+| Tampering | a corrupted or altered download replaces a good copy | archive hash, `checksums.json` hashes, round-trip verification, atomic rename | planned tests R35.2, R35.3, R35.4b |
 | Tampering | an archive with `../` entries | path checks | planned test R35.3b |
-| Repudiation | who downloaded | log of token id prefix, size and duration | planned test R34.10 |
+| Repudiation | who downloaded | log of token id, size and duration | planned test R34.10 |
 | Information disclosure | export in transit, in logs, in caches, on the PC | HTTPS only, `no-store`, no compression, no token in logs, files `0600` in `0700` directories; encryption at rest is an open question | planned tests R34.6, R35.9; partly verified |
 | Denial of service | repeated large exports | rate limit, size cap, one snapshot | planned tests R34.11, R35.1e |
 | Elevation | a leaked export token writes | the scope only reaches the two export routes | planned tests R34.8, R34.8b |

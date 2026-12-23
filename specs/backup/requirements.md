@@ -1,6 +1,6 @@
 ---
 feature: backup
-spec_status: draft
+spec_status: approved
 card_exception: personal repository; no company card or kanban id
 format_exception: this repository's established spec format (front matter above, no company nine-field header)
 harness: null
@@ -36,7 +36,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R34.3c | WHEN `luka import` finds no `checksums.json` THE SYSTEM SHALL import as before | export: TestImportWithoutChecksums | — |
 | R34.3d | THE SYSTEM SHALL let an importer built before this change import the archive's tables, ignoring `checksums.json` | export: TestOldImporterIgnoresChecksums | — |
 | R34.4 | THE SYSTEM SHALL send the `sha256` of the whole archive in the header `X-Luka-Archive-SHA256` | httpserver: TestExportArchiveHashHeader (int) | — |
-| R34.5 | THE SYSTEM SHALL exclude OAuth data, API tokens, preview tokens, idempotency records and reminder state from the archive | export: TestExportExcludesSecrets (int) | — |
+| R34.5 | THE SYSTEM SHALL exclude OAuth data, API tokens, preview tokens, idempotency records, reminder state, `backup_acks` and `served_exports` from the archive | export: TestExportExcludesSecrets (int) | — |
 | R34.6 | THE SYSTEM SHALL answer with `Cache-Control: no-store` | httpserver: TestExportNoStore | — |
 | R34.6b | THE SYSTEM SHALL answer without compression | httpserver: TestExportNoCompression | — |
 | R34.7 | WHEN `luka token create --scope export --days N [--label L]` runs THE SYSTEM SHALL print the token once with its `id`, and store only the SHA-256 of the token | auth: TestExportTokenStoredHashed (int) | — |
@@ -52,8 +52,8 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R34.9 | THE SYSTEM SHALL answer 401 for a missing, unknown, expired or revoked token and 401 for any token on `/mcp` that is a PAT | httpserver: TestExportAuthFailures (int) | — |
 | R34.10 | THE SYSTEM SHALL never log the token | httpserver: TestExportNeverLogsToken (int) | — |
 | R34.10b | THE SYSTEM SHALL log each export request with the token's id, the archive size and the duration only | httpserver: TestExportLogFields (int) | — |
-| R34.11 | WHEN a token is used from more than 30 requests in a minute THE SYSTEM SHALL answer 429 with `Retry-After` | httpserver: TestExportRateLimited (int) | — |
-| R34.11b | WHEN more than 30 requests with a missing or invalid token reach the export routes from one address in a minute THE SYSTEM SHALL answer 429 without checking the token, and keep serving a valid token from another address | httpserver: TestExportAuthFloodBounded (int) | — |
+| R34.11 | WHEN one token is used for more than 30 requests in a minute THE SYSTEM SHALL answer 429 with `Retry-After` for that token, keyed by the token and not by the client address | httpserver: TestExportRateLimited (int) | — |
+| R34.11b | WHEN more than 60 requests with invalid or missing tokens reach the export routes in a minute THE SYSTEM SHALL answer 429 to further requests whose token lookup fails, as data-api R18.19c does for `/v1`, and keep serving a valid token | httpserver: TestExportAuthFloodBounded (int) | — |
 
 ## R35. `luka backup pull` (client)
 
@@ -68,7 +68,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R35.1g | THE SYSTEM SHALL cap the archive at 256 MiB | backup: TestPullSizeCap | — |
 | R35.2 | WHEN the archive's sha256 differs from `X-Luka-Archive-SHA256` THE SYSTEM SHALL discard the download and exit non-zero without touching any copy | backup: TestPullRejectsHashMismatch (int) | — |
 | R35.2b | IF the header is absent THEN THE SYSTEM SHALL discard the download and exit non-zero | backup: TestPullRejectsMissingHash | — |
-| R35.3 | WHEN the manifest checksums do not match the archive's files THE SYSTEM SHALL discard the download and exit non-zero | backup: TestPullRejectsManifestMismatch (int) | — |
+| R35.3 | WHEN the checksums in `checksums.json` do not match the archive's files THE SYSTEM SHALL discard the download and exit non-zero without touching any copy | backup: TestPullRejectsChecksumMismatch (int) | — |
 | R35.3b | THE SYSTEM SHALL reject archive entries that are not regular files | backup: TestPullRejectsNonRegular | — |
 | R35.3c | THE SYSTEM SHALL reject entries whose path leaves the extraction directory | backup: TestPullRejectsPathTraversal | — |
 | R35.3d | THE SYSTEM SHALL accept only the entry names `manifest.json`, `checksums.json` and the table files the manifest lists | backup: TestPullEntryAllowList | — |
@@ -86,6 +86,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R35.9 | THE SYSTEM SHALL create copy files `0600` and directories `0700` | backup: TestPullPermissions | — |
 | R35.10 | IF the archive's format or schema version is above what the client supports THEN THE SYSTEM SHALL refuse it with the message that the client is too old, record it in `state.json` and exit non-zero | backup: TestPullRefusesNewerFormat | — |
 | R35.11 | IF the archive's revision is below the newest kept copy's revision THEN THE SYSTEM SHALL not rotate it in, save it under `D/quarantine/` (the 3 newest kept), record a warning in `state.json` and exit non-zero | backup: TestRegressedArchiveQuarantined (int) | — |
+| R35.12 | WHERE `--accept-regression` is given THE SYSTEM SHALL rotate in an archive whose revision is below the newest copy's (used after restoring the server from an older copy) | backup: TestAcceptRegressionFlag (int) | — |
 
 ## R36. Retention and `luka backup status`
 
@@ -128,7 +129,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 |---|---|---|---|
 | R38.1 | THE SYSTEM SHALL provide in the dotfiles a stow package `luka-backup` with `luka-backup.service` and `luka-backup.timer` under `.config/systemd/user/` | dotfiles: check-units.sh (systemd-analyze verify) | — |
 | R38.2 | THE SYSTEM SHALL set in the timer `OnBootSec=3min`, `OnCalendar=daily`, `Persistent=true` | dotfiles: check-units.sh | — |
-| R38.2b | THE SYSTEM SHALL retry a failed run every 30 minutes (`Restart=on-failure`, `RestartSec=30min`) while the skip rule makes extra runs free | dotfiles: check-units.sh | — |
+| R38.2b | THE SYSTEM SHALL also run the timer every hour (`OnCalendar=hourly` besides `daily`) so a failed run is retried within an hour, the skip rule of R35.6 making extra runs free, and SHALL NOT use `Restart=` on the service | dotfiles: check-units.sh | — |
 | R38.3 | THE SYSTEM SHALL order the service after `network-online.target` and want it | dotfiles: check-units.sh | — |
 | R38.4 | THE SYSTEM SHALL read the server URL and token path from `~/.config/luka/backup.env` and the token from a `0600` file in `~/.config/luka/`, neither stored in the repository | dotfiles: check-units.sh (no URL or token in the package) | — |
 | R38.5 | WHEN the service fails THE SYSTEM SHALL run a notifier unit that calls `notify-send` | dotfiles: check-notify.sh | — |
