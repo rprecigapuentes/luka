@@ -11,7 +11,7 @@ also owes and is owed money by friends.
 ## Decision
 - A `debts` record holds the terms: principal, quoted rate as decimal text **plus its convention**
   (`ea`, `nmv`, `em`), schedule kind (`french` or `constant_principal`), installment count, first due date, insurance, per-installment
-  fee. A debt is a `loan`, a `card_plan` (one deferred card purchase) or `informal` (a counterparty). Informal debts move real money: recording one writes an expense (lent) or income (borrowed) on a real account, and settling writes the opposite (owner decision 2026-12-23).
+  fee. A debt is a `loan`, a `card_plan` (one deferred card purchase) or `informal` (a counterparty). Informal debts move real money: recording one is a transfer between a real account and a shared system-managed `receivable` (lent) or `payable` (borrowed) account, and settling is the reverse transfer, so net worth and spending do not change (owner decision 2026-12-23; ADR 0001).
 - Payments and prepayments are `debt_events` with the amount split into principal, interest, insurance
   and fees; a prepayment carries `effect` (`reduce_term` or `reduce_installment`). Each event may link
   the ledger transactions that moved the money (a transfer for principal, an expense for the rest).
