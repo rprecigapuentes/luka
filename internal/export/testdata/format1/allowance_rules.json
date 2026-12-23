@@ -1,0 +1,15 @@
+[
+  {
+    "amount": "250000.00",
+    "currency": "COP",
+    "week_start_day": "Tuesday",
+    "starts_on": "2026-12-15",
+    "ends_on": "2026-12-21"
+  },
+  {
+    "amount": "300000.00",
+    "currency": "COP",
+    "week_start_day": "Tuesday",
+    "starts_on": "2026-12-22"
+  }
+]

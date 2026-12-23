@@ -1,0 +1,26 @@
+{
+  "schema_version": 3,
+  "exported_at": "2026-12-29T15:00:00Z",
+  "tables": {
+    "accounts": {
+      "file": "accounts.json",
+      "rows": 3
+    },
+    "allowance_rules": {
+      "file": "allowance_rules.json",
+      "rows": 2
+    },
+    "categories": {
+      "file": "categories.json",
+      "rows": 2
+    },
+    "entries": {
+      "file": "entries.json",
+      "rows": 5
+    },
+    "transactions": {
+      "file": "transactions.json",
+      "rows": 4
+    }
+  }
+}

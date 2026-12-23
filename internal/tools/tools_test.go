@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"sort"
@@ -235,6 +236,40 @@ func TestEveryInputSchemaIsWellFormed(t *testing.T) {
 					t.Errorf("%s: required field %q is not a property", tool.Name, name)
 				}
 			}
+		}
+	}
+}
+
+// R17.1: additive tools are allowed; existing names and inputs stay compatible.
+func TestLegacyToolSchemas(t *testing.T) {
+	b, err := os.ReadFile("testdata/tools-v1.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []struct {
+		Name  string          `json:"name"`
+		Input json.RawMessage `json:"inputSchema"`
+	}
+	if err := json.Unmarshal(b, &want); err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]json.RawMessage{}
+	for _, tool := range tools.New(newService(t), true).List() {
+		got[tool.Name] = tool.Input
+	}
+	if len(want) != 12 {
+		t.Fatalf("fixture has %d tools", len(want))
+	}
+	for _, tool := range want {
+		var a, b any
+		if err := json.Unmarshal(tool.Input, &a); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(got[tool.Name], &b); err != nil {
+			t.Fatalf("missing %s: %v", tool.Name, err)
+		}
+		if !reflect.DeepEqual(a, b) {
+			t.Errorf("legacy schema changed: %s", tool.Name)
 		}
 	}
 }

@@ -1,0 +1,42 @@
+[
+  {
+    "id": "a28519472a7fb9dcffd4ae9a",
+    "date": "2026-12-05",
+    "kind": "income",
+    "description": "salary",
+    "idempotency_key": "i1",
+    "source": "cli",
+    "created_at": "2026-12-29T15:00:00Z"
+  },
+  {
+    "id": "8853f4948424f0c717e6581f",
+    "date": "2026-12-23",
+    "kind": "expense",
+    "description": "delivery",
+    "category_id": "food",
+    "idempotency_key": "e1",
+    "source": "mcp",
+    "created_at": "2026-12-29T15:00:00Z"
+  },
+  {
+    "id": "890cdcce0478ca541d34108b",
+    "date": "2026-12-24",
+    "kind": "expense",
+    "description": "typo",
+    "category_id": "rent",
+    "idempotency_key": "e2",
+    "source": "mcp",
+    "voided_at": "2026-12-29T15:00:00Z",
+    "void_reason": "wrong amount",
+    "created_at": "2026-12-29T15:00:00Z"
+  },
+  {
+    "id": "02843084ba1682473c549cb4",
+    "date": "2026-12-26",
+    "kind": "transfer",
+    "description": "",
+    "idempotency_key": "x1",
+    "source": "mcp",
+    "created_at": "2026-12-29T15:00:00Z"
+  }
+]

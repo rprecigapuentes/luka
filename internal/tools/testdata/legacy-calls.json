@@ -1,0 +1,1657 @@
+[
+  {
+    "arguments": {},
+    "name": "list_accounts",
+    "result": {
+      "accounts": [
+        {
+          "id": "nu",
+          "name": "Nu",
+          "kind": "savings",
+          "currency": "COP",
+          "opening": "200000.00",
+          "opening_date": "2026-12-01"
+        },
+        {
+          "id": "card",
+          "name": "Card",
+          "kind": "credit_card",
+          "currency": "COP",
+          "opening": "0.00",
+          "opening_date": "2026-12-01"
+        }
+      ]
+    }
+  },
+  {
+    "arguments": {},
+    "name": "list_categories",
+    "result": {
+      "categories": [
+        {
+          "id": "food",
+          "name": "Food",
+          "in_allowance": true
+        }
+      ]
+    }
+  },
+  {
+    "arguments": {},
+    "name": "balances",
+    "result": {
+      "accounts": [
+        {
+          "id": "nu",
+          "name": "Nu",
+          "kind": "savings",
+          "currency": "COP",
+          "balance": "199895.00"
+        },
+        {
+          "id": "card",
+          "name": "Card",
+          "kind": "credit_card",
+          "currency": "COP",
+          "balance": "0.00"
+        }
+      ],
+      "totals": {
+        "COP": {
+          "assets": "199895.00",
+          "debt": "0.00",
+          "net_worth": "199895.00"
+        }
+      }
+    }
+  },
+  {
+    "arguments": {},
+    "name": "list_transactions",
+    "result": {
+      "transactions": [
+        {
+          "id": "5e3609abba619359654c6dc3",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "30387a31d86eec42cbe45d59",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "9195a695e58ac0ae4b4d60a6",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "d1c28dbd0d064080bf541dd7",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "26cf7b3b72f1cd3e8a1f913c",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "77d89d248f74d2284e36f12c",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "fcc7b5d00a3439c0646a4a70",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "4e7bdda4b4a933ce2e0bb0b9",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "755f2a84c1218220c78ee485",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "0b5fb2f8833d79e671a7819f",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "476389708919d4754606b6ee",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "a88672d150643038ee835d25",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "fd2844ea8b6c46b41109dcac",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "6f722dbc6656e1d56c0ed2b6",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "f8578d2137c008fe2393c8c1",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "4c776fc409bba35e954f6ce5",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "8fa10eef078fd38164ca3994",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "d1a5369fb102cd6bb23692df",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "1334d9f68a94516711055b1d",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "805f9cca0f772f225fbf7ecf",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "53b3cfb76879edec53bdfd83",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "6b3a03a7b0331f8bf6cfc7ed",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "403c1f11ec962251d32b181f",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "70b3acf849b12821701f7d33",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "4e32cd38fa8040a957f4bc42",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e553b538accecce2a28b2514",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "ff4ae5343f507b23059869da",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "7140972a28f32dd4ce580ceb",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "02319a841ffe45a91d0ce33f",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e3de8717f7433f744193e4a1",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "3e2bb7766a18541cf150b4df",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "b8d312587b1b66e41347be61",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "cfa9717b190ecf66134fac06",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "fc4795c078f82e8be932ed4b",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "57a2de7ca44102b7cc6201bb",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "efa9e692bdde59f5908ac70d",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "904bc927f3f9afcda26094a5",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e13ecc32e1715066054214c1",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "028085a9f213c14b385b47c2",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "0a406a092782067a89a4d298",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "2d1a87f2b963fe44a6d3262c",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "685c5559d1caa04def054c0d",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "c3345c442ac170c7ce04f83d",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "4e9fd0cc5f30e631e9586f95",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "002c94f8f11d824caf6abd85",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "757deb28515094701aad7b91",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "9be2d2dfc7ca409f4b718d7e",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "ff1d9dee91e8df886831b712",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "94cb934187bfc6296ee20f55",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "96dcb8ad2903719b01b2b827",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "2677f51a535f2c70172ddc21",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "12d7c5cdfbf97656e5fc424b",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e8dcbfba9405165e17b90249",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "fedc6872e67bd27c0f0a3602",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "455a6ce3210dee4936dedc34",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "33f755ee81e5780b9645eeba",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "a2c33cee69ef74848fc5cd70",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "aa6a04c8446543dc803d633c",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "4e455962a3320fabc813cfa0",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "481e6f0f5a192cac769dd306",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "84be9231fc9d92a4aed1adfd",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "ca57f3338cfede7f4baa62ea",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "a0f223d31af02a90094ecad4",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "5b629f9ff338b2b06603fc7d",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "a91b685b738205c488a1459a",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "7ce6546a42e160fa664a5104",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "ec477e09e2b2a37dd3b730df",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "01e0646356464c209a4a3176",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "d91b27ce3ba928d800da0983",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e4e784e398f160f4e5c6b004",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "64a426d3dd14af4ec7c212d6",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "1036b3a77c46a8a71c534f39",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "558aaca43abddc5c4799298c",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "06f069d0241fead28b95e6bc",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "68815c837a3a02886e32c616",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "560ff6af6e1c86c1403c4fe1",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "d95d009f63f7f6dbc7b94c82",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "d2fa3f15c13ebdac773aef0c",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "8745cbf57c529d471e12bd26",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e638a79bbaba8ec5f21e9db6",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "48fa884932bd8abd90c9bc73",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "8e7ecbda47995cf73658f926",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "6ac3aa1bade8e5b445f290f6",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "f02b65ce7c1a77b87e4162cb",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e1f908d0a893f58cc400dee9",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "110128b3013dcc2ddd8e90b0",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "c06691d4353f3fd26613ec5f",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "091c98e737c226a895ec467b",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "75874666288f06aeda607018",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "f13bf879ba177d3b83dd3283",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "a2b19a4829e7eeeb4b7e59a6",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "05b51485f8c66d6f9119d181",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "79566ad65518c30a9a8b2927",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "e2fae5605b075256a0d1273f",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "f6a093ed014afa83b7a17716",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "64ae23d18183d527c54a94b8",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "6a1f2407fe49541ddfed592e",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "ba7483f0d49d026e0a3b2773",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "cbbb40f0c8a852b3af9db247",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "ef8252b5d298689fcb53c325",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "a5cf3f7e89441cad9f05b957",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "c45fb1e8eaf97d6c89b82dbe",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "3860a92bbe1339c77ee18977",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "d769044a57db9c5cb1c0e017",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        },
+        {
+          "id": "9e5106cd61c4c3a45a288e24",
+          "date": "2026-12-22",
+          "kind": "expense",
+          "amount": "1.00",
+          "currency": "COP",
+          "category": "food",
+          "entries": [
+            {
+              "account": "nu",
+              "amount": "-1.00"
+            }
+          ],
+          "source": "mcp"
+        }
+      ],
+      "totals": {
+        "COP": {
+          "income": "0.00",
+          "expense": "105.00"
+        }
+      }
+    }
+  }
+]
