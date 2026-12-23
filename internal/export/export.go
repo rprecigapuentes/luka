@@ -276,7 +276,7 @@ func upgradeLegacy(data *store.Snapshot, exportedAt string) error {
 }
 
 func validateFormats(table string, row map[string]any) error {
-	for _, col := range []string{"date", "opening_date", "starts_on", "on_date", "created_at", "at"} {
+	for _, col := range []string{"date", "opening_date", "starts_on", "on_date", "created_at", "updated_at", "at"} {
 		if value, ok := row[col]; ok && (value == nil || value == "") {
 			return fmt.Errorf("export: empty %s.%s", table, col)
 		}

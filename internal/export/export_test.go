@@ -649,3 +649,32 @@ func TestImportRejectsEmptyRequiredDate(t *testing.T) {
 		t.Fatal("empty opening_date accepted")
 	}
 }
+
+// R12.8b: a required timestamp that is empty is rejected, not stored.
+func TestImportRejectsEmptyRequiredTimestamp(t *testing.T) {
+	ctx := context.Background()
+	db, _ := populated(t)
+	dir := filepath.Join(t.TempDir(), "out")
+	if err := export.Export(ctx, db, dir, clock()); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "accounts.json")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	if err := json.Unmarshal(b, &rows); err != nil {
+		t.Fatal(err)
+	}
+	rows[0]["updated_at"] = ""
+	if b, err = json.Marshal(rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := export.Import(ctx, openStore(t, "empty-ts.db"), dir); err == nil {
+		t.Fatal("empty updated_at accepted")
+	}
+}
