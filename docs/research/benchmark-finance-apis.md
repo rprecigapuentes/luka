@@ -342,7 +342,7 @@ No app found has a structured *recommended by* field or attached documents for a
 | **Assets** (class, currency, symbol, quote source), **lots** and **disposals**, **activities** (buy, sell, deposit, withdrawal, dividend, interest, coupon, fee, tax, split, transfer in and out), FX rate on every row | Wealthfolio | Real gains and cost basis; transfers keep cost |
 | **Prices table** by asset and day with `source` and `note`; **manual valuations** are prices with source `manual` | Wealthfolio, Ghostfolio, Beancount | Private investments have no market price |
 | **Instrument terms** for CDT, bonds, savings and private loans: rate and convention, term, maturity, payment frequency, withholding rate as data | Colombian rules | Expected interest and maturity alerts |
-| **Provenance**: `source`, `recommended_by`, `notes`, `url` on each asset and on each activity; a documents table with path and hash | Wealthfolio, Ghostfolio (extended; nobody has `recommended_by`) | The owner's explicit requirement |
+| **Provenance**: `platform`, `recommended_by`, `notes`, `url` on each asset, `notes` on each activity; a documents table with path and hash | Wealthfolio, Ghostfolio (extended; nobody has `recommended_by`) | The owner's explicit requirement |
 | **Reports by code**: owed and interest share, payoff date, payoff simulation, portfolio value, allocation by class and currency, XIRR, TWR, realized and unrealized | Portfolio Performance definitions | "Money is computed by tested code" |
 
 **Not adopted:** a stored amortization schedule (Beancount generators), automatic price feeds or

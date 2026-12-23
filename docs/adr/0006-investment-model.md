@@ -9,11 +9,11 @@ each came from. Only Wealthfolio models lots, disposals and manual quotes; nobod
 recommended an investment.
 
 ## Decision
-- `assets` with a class, currency, quote source and provenance (`source`, `recommended_by`, `url`,
+- `assets` with a class, currency, quote source and provenance (`platform`, `recommended_by`, `url`,
   `notes`); `instrument_terms` for CDTs, bonds, savings and private loans (rate and convention, term,
   maturity, payment frequency, withholding rate as data).
-- `investment_activities` (buy, sell, deposit, withdrawal, dividend, interest, coupon, fee, tax, split,
-  transfer_in, transfer_out) with the FX rate on every row; `lots` and `lot_disposals` as first-class rows
+- `investment_activities` (buy, sell, deposit, withdrawal, dividend, interest, coupon, fee, tax, split and
+  transfer) with an informational FX rate; `lots` and `lot_disposals` as first-class rows
   (FIFO default, specific lot on request); `prices` by asset and day with a source, manual
   valuations being prices with source `manual`; `asset_documents` store path, hash and note only.
 - Quantities are exact decimals (18 fractional digits) and prices exact decimals (8), both as text and
