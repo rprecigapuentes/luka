@@ -1,6 +1,6 @@
 ---
 feature: backup
-spec_status: draft
+spec_status: approved
 harness: null
 ---
 
@@ -42,9 +42,10 @@ The server only reads; the client never writes to the server except the acknowle
 3. Compute SHA-256 while downloading; compare with `X-Luka-Archive-SHA256`; mismatch or missing header discards (R35.2, R35.2b).
 4. Extract to a temporary directory with path checks (only regular files, no `..`, no absolute paths; R35.3b); verify `checksums.json` (R35.3).
 5. **Round trip** (R35.4): import into a new SQLite file in the temporary directory with the same `export.Import` the server uses (so schema validation and domain rules apply), export it again, and compare every table's rows with the extracted ones (canonical JSON per row, order by primary key). Any difference or error discards (R35.4b).
-6. `fsync` the archive, rename into `D/daily/luka-YYYY-MM-DD.tar` (same filesystem as the temporary file, since both are under `D`; R35.5); if `monthly/luka-YYYY-MM.tar` does not exist, hard-link it there, or copy to a temporary file, sync and rename (R36.2, R35.5b).
-7. Rotate (the directory is synced first, R35.5c; an archive whose revision is below the newest kept copy's is quarantined instead of rotated in, R35.11; a format newer than the client supports is refused, R35.10): keep the 14 newest `daily/luka-*.tar` and the 6 newest `monthly/luka-*.tar`, deleting only after the new copy is in place (R36.1–R36.3); other files are ignored (R36.7).
-8. Acknowledge (best effort, R37.1, R37.1b); write `state.json` (R36.6); remove temporaries (R35.4c).
+6. Guards: refuse a newer format than the client supports (R35.10) and quarantine an archive whose revision is below the newest kept copy's unless `--accept-regression` (R35.11, R35.12); neither is rotated in.
+7. `fsync` the archive, rename into `D/daily/luka-YYYY-MM-DD.tar` (same filesystem as the temporary file, since both are under `D`; R35.5); if `monthly/luka-YYYY-MM.tar` does not exist, hard-link it there, or copy to a temporary file, sync and rename (R36.2, R35.5b).
+8. Rotate (the directory is synced first, R35.5c): keep the 14 newest `daily/luka-*.tar` and the 6 newest `monthly/luka-*.tar`, deleting only after the new copy is in place (R36.1–R36.3); other files are ignored (R36.7).
+9. Acknowledge (best effort, R37.1, R37.1b; when today's copy already exists and `state.json` records a failed acknowledgement for it, the skip path retries the acknowledgement without downloading, R37.1c); write `state.json` (R36.6); remove temporaries (R35.4c).
 
 Dates come from the local clock; `Persistent=true` makes a machine that was off run at the next boot, and a copy is "today's" by the machine's date.
 

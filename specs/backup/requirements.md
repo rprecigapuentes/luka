@@ -1,6 +1,6 @@
 ---
 feature: backup
-spec_status: draft
+spec_status: approved
 card_exception: personal repository; no company card or kanban id
 format_exception: this repository's established spec format (front matter above, no company nine-field header)
 harness: null
@@ -111,6 +111,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R37.0 | THE SYSTEM SHALL name the machine by `--machine`, defaulting to the host name, limited to 64 characters of `[A-Za-z0-9._-]` | backup: TestMachineNameRules | — |
 | R37.1 | WHEN a pull is verified THE SYSTEM SHALL tell the server by `POST /v1/export/ack` with the machine name, the archive sha256 and the verification time | backup: TestPullSendsAck (int) | — |
 | R37.1b | IF the acknowledgement fails THEN THE SYSTEM SHALL still keep the copy and exit zero, recording the failure in `state.json` | backup: TestAckFailureKeepsCopy (int) | — |
+| R37.1c | WHEN today's copy exists and `state.json` records a failed acknowledgement for it THE SYSTEM SHALL retry the acknowledgement without downloading | backup: TestAckRetriedOnSkip (int) | — |
 | R37.2 | WHEN the server receives an acknowledgement for the sha256 of an archive it served THE SYSTEM SHALL store the machine name and the server's receipt time in `backup_acks` (the client's `verified_at` is stored for information only) | httpserver: TestAckStored (int) | — |
 | R37.2d | WHEN the same machine acknowledges the same sha256 again THE SYSTEM SHALL answer 200 and store no second row | httpserver: TestAckIdempotent (int) | — |
 | R37.2e | THE SYSTEM SHALL answer acknowledgement errors as problem bodies like the other `/v1` routes | httpserver: TestAckErrorShape | — |
