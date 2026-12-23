@@ -215,6 +215,9 @@ func Import(ctx context.Context, db *store.Store, dir string) error {
 			}
 		}
 	}
+	if err := validateDomain(data); err != nil {
+		return err
+	}
 	return db.RestoreSnapshot(ctx, data)
 }
 
@@ -305,6 +308,78 @@ func validateFormats(table string, row map[string]any) error {
 			if !strings.HasSuffix(text, "Z") {
 				row[col] = stamp.UTC().Format(time.RFC3339Nano)
 			}
+		}
+	}
+	return nil
+}
+
+func text(row map[string]any, col string) string {
+	v, _ := row[col].(string)
+	return v
+}
+
+func minor(row map[string]any, col string) int64 {
+	v, _ := row[col].(int64)
+	return v
+}
+
+// validateDomain applies the ledger's own rules to every row, as the importer
+// did before the schema grew: required names, known kinds and currencies,
+// shapes of transactions, positive allowances.
+func validateDomain(data store.Snapshot) error {
+	for _, r := range data.Tables["accounts"] {
+		cur, err := money.ParseCurrency(text(r, "currency"))
+		if err != nil {
+			return fmt.Errorf("export: account %s: %w", text(r, "id"), err)
+		}
+		date, err := ledger.ParseDate(text(r, "opening_date"))
+		if err != nil {
+			return fmt.Errorf("export: account %s: %w", text(r, "id"), err)
+		}
+		if _, err := ledger.NewAccount(text(r, "id"), text(r, "name"), ledger.AccountKind(text(r, "kind")),
+			money.FromMinor(minor(r, "opening"), cur), date); err != nil {
+			return fmt.Errorf("export: account %s: %w", text(r, "id"), err)
+		}
+	}
+	for _, r := range data.Tables["categories"] {
+		if text(r, "id") == "" || text(r, "name") == "" {
+			return errors.New("export: category id and name are required")
+		}
+	}
+	legs := map[string]int{}
+	for _, r := range data.Tables["entries"] {
+		legs[text(r, "transaction_id")]++
+	}
+	for _, r := range data.Tables["transactions"] {
+		id := text(r, "id")
+		n := legs[id]
+		switch ledger.Kind(text(r, "kind")) {
+		case ledger.Transfer:
+			if n != 2 {
+				return fmt.Errorf("export: transaction %s: %d entries do not fit a transfer", id, n)
+			}
+		case ledger.Expense, ledger.Income:
+			if n < 1 {
+				return fmt.Errorf("export: transaction %s: no entries", id)
+			}
+		default:
+			return fmt.Errorf("export: transaction %s: kind %q", id, text(r, "kind"))
+		}
+		if text(r, "voided_at") != "" && text(r, "void_reason") == "" {
+			return fmt.Errorf("export: transaction %s: voided without a reason", id)
+		}
+	}
+	for _, r := range data.Tables["allowance_rules"] {
+		cur, err := money.ParseCurrency(text(r, "currency"))
+		if err != nil {
+			return fmt.Errorf("export: allowance rule: %w", err)
+		}
+		starts, err := ledger.ParseDate(text(r, "starts_on"))
+		if err != nil {
+			return fmt.Errorf("export: allowance rule: %w", err)
+		}
+		if _, err := ledger.NewAllowanceRule(money.FromMinor(minor(r, "amount"), cur), time.Weekday(minor(r, "week_start_day")), starts); err != nil {
+			return fmt.Errorf("export: allowance rule: %w", err)
 		}
 	}
 	return nil

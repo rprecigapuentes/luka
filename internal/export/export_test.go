@@ -678,3 +678,37 @@ func TestImportRejectsEmptyRequiredTimestamp(t *testing.T) {
 		t.Fatal("empty updated_at accepted")
 	}
 }
+
+// R12.8: the importer applies the ledger's own rules (empty account name).
+func TestImportRejectsInvalidDomainRows(t *testing.T) {
+	ctx := context.Background()
+	for name, mutate := range map[string]func(r map[string]any){
+		"empty name": func(r map[string]any) { r["name"] = "" },
+		"bad kind":   func(r map[string]any) { r["kind"] = "piggy" },
+	} {
+		db, _ := populated(t)
+		dir := filepath.Join(t.TempDir(), "out")
+		if err := export.Export(ctx, db, dir, clock()); err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(dir, "accounts.json")
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var rows []map[string]any
+		if err := json.Unmarshal(b, &rows); err != nil {
+			t.Fatal(err)
+		}
+		mutate(rows[0])
+		if b, err = json.Marshal(rows); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := export.Import(ctx, openStore(t, "bad-domain.db"), dir); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}
