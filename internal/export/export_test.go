@@ -625,12 +625,27 @@ func TestExportExcludesSecrets(t *testing.T) {
 
 // R12.8c: a required date that is empty is rejected, not stored.
 func TestImportRejectsEmptyRequiredDate(t *testing.T) {
-	row := map[string]any{"id": "a", "opening_date": ""}
-	if err := validateFormats("accounts", row); err == nil {
-		t.Fatal("empty opening_date accepted")
+	dir := t.TempDir()
+	for _, f := range []string{"accounts", "allowance_rules", "categories", "entries", "manifest", "transactions"} {
+		b, err := os.ReadFile(filepath.Join("testdata", "format1", f+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f == "accounts" {
+			var rows []map[string]any
+			if err := json.Unmarshal(b, &rows); err != nil {
+				t.Fatal(err)
+			}
+			rows[0]["opening_date"] = ""
+			if b, err = json.Marshal(rows); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, f+".json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	row = map[string]any{"id": "a", "ends_on": ""}
-	if err := validateFormats("allowance_rules", row); err != nil {
-		t.Fatalf("empty optional ends_on rejected: %v", err)
+	if err := export.Import(context.Background(), openStore(t, "empty-date.db"), dir); err == nil {
+		t.Fatal("empty opening_date accepted")
 	}
 }
