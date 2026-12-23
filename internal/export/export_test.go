@@ -379,7 +379,7 @@ func migratedLegacyFixture(t *testing.T) *store.Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	for _, name := range []string{"0001_init.sql", "0002_allowance.sql", "0003_oauth.sql"} {
 		b, err := os.ReadFile(filepath.Join("../store/migrations", name))
 		if err != nil {
@@ -552,7 +552,7 @@ func TestWriteAfterImportMonotonic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer dst.Close()
+	defer func() { _ = dst.Close() }()
 	if err := export.Import(context.Background(), dst, dir); err != nil {
 		t.Fatal(err)
 	}
@@ -566,7 +566,7 @@ func TestWriteAfterImportMonotonic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() { _ = db.Close() }()
 	tx, err := db.Begin()
 	if err != nil {
 		t.Fatal(err)
