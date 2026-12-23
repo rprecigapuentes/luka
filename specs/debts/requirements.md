@@ -37,6 +37,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R19.4 | IF `foreign_key_check` reports a row THEN THE SYSTEM SHALL abort before commit | store: TestMigrate5ForeignKeyAbort (int) | — |
 | R19.5 | THE SYSTEM SHALL have, for every foreign key of every new table, an unconditional index whose first column is the key column (checked with `pragma foreign_key_list`) | store: TestMigrate5ForeignKeysIndexed (int) | — |
 | R19.7 | THE SYSTEM SHALL declare primary keys, NOT NULL on required columns and `ON DELETE RESTRICT` on every foreign key of the new tables | store: TestMigrate5ConstraintsDeclared (int) | — |
+| R19.8 | WHEN migration 0005 finishes, by success or injected failure, THE SYSTEM SHALL have `PRAGMA foreign_keys` equal to 1 on the same store | store: TestMigrate5ForeignKeysStayOn (int) | — |
 | R19.6 | WHEN a synthetic version-4 database is migrated THE SYSTEM SHALL give the same balances, totals and allowance weeks as before | store: TestMigrate5SameFigures (int) | — |
 
 ## R20. Rates and schedules (pure code, `internal/debt`)
@@ -83,8 +84,8 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.7 | WHEN a payment has zero interest, insurance and fees THE SYSTEM SHALL create no expense | service: TestPaymentWithoutCostCreatesNoExpense (int) | — |
 | R21.8 | IF the principal paid exceeds the remaining principal THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestPaymentExceedsRemaining (int) | — |
 | R21.8b | IF a payment or prepayment targets a debt that is closed (remaining principal zero) THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestPaymentOnClosedDebtRejected (int) | — |
-| R21.9 | WHEN a prepayment has `effect` `reduce_term` THE SYSTEM SHALL keep the installment amount and shorten the schedule | debt: TestPrepaymentReduceTerm | — |
-| R21.10 | WHEN a prepayment has `effect` `reduce_installment` THE SYSTEM SHALL keep the remaining count and lower the installment | debt: TestPrepaymentReduceInstallment | — |
+| R21.9 | WHEN a prepayment has `effect` `reduce_term` THE SYSTEM SHALL keep the installment amount and not lengthen the schedule, shortening it when the prepayment covers at least one installment | debt: TestPrepaymentReduceTerm | — |
+| R21.10 | WHEN a prepayment has `effect` `reduce_installment` THE SYSTEM SHALL keep the remaining count and not raise the installment, lowering it when the prepayment is large enough to change the rounded amount | debt: TestPrepaymentReduceInstallment | — |
 | R21.11 | IF a prepayment has no `effect` THEN THE SYSTEM SHALL reject naming `effect` | service: TestPrepaymentRequiresEffect | — |
 | R21.11b | IF a prepayment has principal zero THEN THE SYSTEM SHALL reject with `invalid_argument` naming `principal` | service: TestPrepaymentRequiresPrincipal | — |
 
@@ -93,6 +94,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.13b | IF `void_transaction` is called on a transaction linked to a debt event THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to use `void_record` | service: TestVoidLinkedTransactionRejected (int) | — |
 | R21.13c | IF the event is not the latest non-voided event of its debt THEN THE SYSTEM SHALL reject voiding with `precondition_failed` | service: TestVoidOnlyLatestDebtEvent (int) | — |
 | R21.13d | WHEN voiding reopens principal on a closed debt THE SYSTEM SHALL clear `closed_on` | service: TestVoidReopensDebt (int) | — |
+| R21.9e | WHEN a prepayment is too small to change the rounded count or amount THE SYSTEM SHALL keep them and place the whole benefit in the last installment (vectors: zero-rate 100000 over ten with prepayment 1 `reduce_term`; French 1% monthly 100000 over ten with prepayment 1 `reduce_installment`) | debt: TestPrepaymentRoundingBoundary | — |
 | R21.9b | WHEN a prepayment follows paid installments THE SYSTEM SHALL keep those installments paid and regenerate only the unpaid tail from the remaining balance (vector: principal 1,000, ten installments of 100, two paid, prepayment of 100 with `reduce_term` leaves 2 paid and 7 remaining) | debt: TestPrepaymentRebasesSchedule | — |
 | R21.9c | WHEN a prepayment follows other events THE SYSTEM SHALL compute the rebase balance from the events replayed up to and including it, ignoring later events (vector: payment 200, prepayment 100 `reduce_term`, payment 100, prepayment 100 gives R = 700 then R = 500 with 5 remaining) | debt: TestPrepaymentRebaseUsesReplayPrefix | — |
 | R21.9d | WHEN a prepayment equals the remaining principal THE SYSTEM SHALL close the debt with 0 remaining installments and null next due, for both effects and both schedule kinds, without regenerating the tail | debt: TestFullPrepaymentClosesDebt | — |
@@ -162,6 +164,9 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R23.5 | WHEN `simulate_payoff` runs THE SYSTEM SHALL write nothing | service: TestSimulateWritesNothing (int) | — |
 | R23.6 | WHEN several debts are simulated with a monthly `budget` THE SYSTEM SHALL pay each month every debt's scheduled installment total (principal, interest, insurance, fees) and give the surplus as extra principal to the debt chosen by `avalanche` (highest effective monthly rate) or `snowball` (smallest remaining principal), rolling a paid-off debt's installment into the surplus | debt: TestPayoffStrategies (vectors in `payoff.json`) | — |
 | R23.6b | IF `budget` is below the sum of the scheduled installment totals THEN THE SYSTEM SHALL reject with `invalid_argument` naming `budget` | debt: TestBudgetBelowInstallments | — |
+| R23.6c | WHEN the surplus exceeds the target debt's remaining principal THE SYSTEM SHALL cap the extra at that remaining principal and give the rest to the next debt in strategy order within the same month | debt: TestSurplusCapAndRedistribute | — |
+| R23.6d | WHEN cash remains after every debt is cleared THE SYSTEM SHALL report it as `unused_cash` | debt: TestUnusedCashReported | — |
+| R23.6e | IF both `budget` and `extra_monthly` are given THEN THE SYSTEM SHALL reject with `invalid_argument` naming `extra_monthly`; `strategy` defaults to `avalanche` | service: TestBudgetExtraExclusive | — |
 | R23.7 | IF a simulation would exceed 600 months THEN THE SYSTEM SHALL stop and say the debt is not paid off within that horizon | debt: TestSimulationHorizon | — |
 
 ## R24. MCP tools
