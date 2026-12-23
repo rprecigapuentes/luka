@@ -1,6 +1,7 @@
 ---
 feature: data-api
 spec_status: draft
+harness: null
 ---
 
 # Data, API and MCP redesign: tasks
@@ -13,7 +14,7 @@ in the criteria table. Order is the dependency order; a task needs the previous 
 | Task | Work | Criteria | Specific DoD | Result |
 |---|---|---|---|---|
 | D-T1 | Benchmark, ADRs, this spec; auditor spec mode PASS without blocker or major | process | Verdict recorded in `docs/research/overnight-report-2026-12-23.md` | in progress |
-| D-T2 | Migration 0004 with the rebuild procedure, version-3 fixture, failure injection, **export format 2** reading format 1 | R12.1–R12.9 | Full-field round trip of R12.4 test; the legacy tool schema file `tools-v1.json` and `legacy-calls.json` committed from the unchanged build | — |
+| D-T2 | Migration 0004 with the rebuild procedure, version-3 fixture, failure injection, **export format 2** reading format 1 | R12.1–R12.9b, R12.10–R12.13 | Full-field round trip (R12.10); the legacy tool schema file `tools-v1.json` and `legacy-calls.json` committed from the unchanged build | — |
 | D-T3 | Domain and service: category on entry, `record_split` tool, status, `pending` and `available`, allowance counts pending, transitions | R13.1–R13.8, R17.15 | Existing service tests pass unchanged | — |
 | D-T4 | Revision counter, change log, `changes_since` service and tool | R15.1–R15.7 | Rollback test | — |
 | D-T5 | `update_transaction`, `set_status`, payee, notes, field limits, foreign fields | R13.11–R13.17 | | — |
@@ -22,11 +23,11 @@ in the criteria table. Order is the dependency order; a task needs the previous 
 | D-T8 | `import_transactions` preview and commit, token storage, duplicates, `luka void-batch` | R16.1–R16.9 | Concurrent token test with `-race` | — |
 | D-T9 | `spending_summary` | R16.10, R16.11 | | — |
 | D-T10 | MCP cross-cutting: annotations, `outputSchema`, structured content, concise and detailed, truncation notice, error shape, tool budget, golden file, resource and prompts, read-only denial | R17.1–R17.14 | `tools-golden.json` committed | — |
-| D-T11 | PATs (`luka token`), `/v1` middleware, limits, headers, problem errors, scopes | R18.1–R18.6, R18.15–R18.21 | | — |
-| D-T12 | `/v1` reads, cursors, pagination stability | R18.7, R18.9–R18.11 | | — |
-| D-T13 | `/v1` writes, idempotency, imports over REST | R18.8, R18.12–R18.14 | | — |
-| D-T14 | OpenAPI document, contract tests, REST≡MCP equivalence | R18.22–R18.24 | | — |
-| D-T15 | Migration 0005 drops `transactions.category_id`; docs (README, architecture); final gate: every criterion's test run and recorded, final auditor in code mode over the whole phase, owner answers recorded | R12.7, all | Result column complete | — |
+| D-T11 | PATs (`luka token`), `/v1` middleware, limits, headers, problem errors, scopes | R18.1–R18.6, R18.15–R18.21b, R18.19b, R18.19c | | — |
+| D-T12 | `/v1` reads, cursors, pagination stability | R18.7, R18.9–R18.11, R18.10b | | — |
+| D-T13 | `/v1` writes, idempotency, imports over REST | R18.8, R18.12–R18.14, R18.12b | | — |
+| D-T14 | OpenAPI document, contract tests, REST≡MCP equivalence | R18.22–R18.24, R18.23b | | — |
+| D-T15 | Migration 0005 drops `transactions.category_id`; docs (README, architecture); final gate: every criterion's test run and recorded, final auditor in code mode over the whole phase, owner answers recorded | R12.7b, all | Result column complete | — |
 
 ## Overnight state
 

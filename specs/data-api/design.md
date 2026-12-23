@@ -1,6 +1,7 @@
 ---
 feature: data-api
 spec_status: draft
+harness: null
 ---
 
 # Data, API and MCP redesign: design
@@ -19,20 +20,21 @@ Requirements: [requirements.md](requirements.md). Decisions: [ADRs](../../docs/a
 
 | Table | Contract |
 |---|---|
-| `transactions` | existing columns plus `status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','pending'))`, `payee TEXT`, `notes TEXT`, `external_id TEXT`, `external_account_id TEXT REFERENCES accounts(id)`, `import_batch_id TEXT REFERENCES import_batches(id)`, `request_hash TEXT`, `updated_at TEXT NOT NULL`, `rev`. `seq` and `idempotency_key UNIQUE` kept. `category_id` kept, unused (R12.7) |
+| `transactions` | existing columns plus `status TEXT NOT NULL DEFAULT 'posted' CHECK (status IN ('posted','pending'))`, `payee TEXT`, `notes TEXT`, `external_id TEXT`, `external_account_id TEXT REFERENCES accounts(id)`, `import_batch_id TEXT REFERENCES import_batches(id)`, `updated_at TEXT NOT NULL`, `rev`. `seq` and `idempotency_key UNIQUE` kept. `category_id` kept, unused (R12.7) |
 | `entries` | existing columns (`id`, `transaction_id`, `account_id`, `amount`, `currency`) plus `category_id TEXT REFERENCES categories(id)`, `reconciled_at TEXT`, `foreign_amount TEXT`, `foreign_currency TEXT`, `fx_rate TEXT`, `rev`. `CHECK ((foreign_amount IS NULL) = (foreign_currency IS NULL))` |
 | `categories` | existing plus `parent_id TEXT REFERENCES categories(id) CHECK (parent_id <> id)`, `rev` |
 | `accounts`, `allowance_rules` | `rev`, `updated_at` |
 | `import_batches` | `id TEXT PRIMARY KEY`, `source TEXT NOT NULL`, `created_at TEXT NOT NULL`, `row_count INTEGER NOT NULL` (rows written, duplicates excluded), `voided_at TEXT`, `rev` |
 | `balance_assertions` | `id INTEGER PRIMARY KEY`, `account_id TEXT NOT NULL REFERENCES accounts(id)`, `on_date TEXT NOT NULL`, `amount INTEGER NOT NULL`, `created_at TEXT NOT NULL`, `rev`; `UNIQUE (account_id, on_date)` (an assertion for the same account and date replaces the earlier one) |
 | `changes` | `id INTEGER PRIMARY KEY AUTOINCREMENT`, `rev INTEGER NOT NULL`, `at TEXT NOT NULL`, `entity TEXT NOT NULL`, `entity_id TEXT NOT NULL`, `action TEXT NOT NULL CHECK (action IN ('create','update','void','archive'))`, `source TEXT NOT NULL`, `scope TEXT NOT NULL`, `before TEXT`, `after TEXT` (JSON) |
+| `idempotency_records` | `key TEXT PRIMARY KEY`, `operation TEXT NOT NULL`, `request_hash TEXT NOT NULL`, `status INTEGER NOT NULL`, `response TEXT NOT NULL` (the original JSON body), `created_at TEXT NOT NULL`; REST-only; not exported |
 | `preview_tokens` | `hash TEXT PRIMARY KEY`, `kind TEXT NOT NULL`, `input_hash TEXT NOT NULL`, `scope TEXT NOT NULL`, `expires_at TEXT NOT NULL`, `used_at TEXT` |
 | `api_tokens` | `hash TEXT PRIMARY KEY`, `scope TEXT NOT NULL CHECK (scope IN ('read','write'))`, `created_at`, `expires_at`, `revoked_at` |
 | `schema_meta` | add `revision INTEGER NOT NULL DEFAULT 1` and `baseline INTEGER NOT NULL DEFAULT 1` |
 
 `transactions.external_account_id` is the account of the imported line (set together with `external_id`, null otherwise; both set or both null by `CHECK`). Uniqueness: `CREATE UNIQUE INDEX transactions_external ON transactions (external_account_id, external_id) WHERE external_id IS NOT NULL`. The service inserts the transaction and its entries in one SQL transaction; a duplicate raises the unique error, which imports map to a skipped duplicate and other writes to `conflict`. Duplicates inside one input are detected before insertion.
 
-Indexes (R12.9): `transactions(date) WHERE voided_at IS NULL`; `transactions(status) WHERE status='pending'`; `transactions(payee)`;
+Indexes (R12.9): `transactions(date) WHERE voided_at IS NULL`; `transactions(status) WHERE status='pending'`; `transactions(category_id)` (until 0005); `transactions(payee)`;
 `transactions(import_batch_id)`; `transactions(rev)`; `entries(transaction_id)`; `entries(account_id, transaction_id)`; `entries(category_id)`;
 `entries(rev)`; `categories(parent_id)`; `balance_assertions(account_id)`; `changes(rev, id)`; `changes(entity, entity_id)`; the unique `transactions_external`.
 
@@ -54,7 +56,7 @@ The log is derived data; it is exported but never read back to reconstruct state
 - A split is one transaction with one or more entries on the paying account (summing to the total, one currency) and `parts` each carrying a category and a positive amount; stored as one account entry per part so every entry has one category. Sum of parts must equal the total (R13.3).
 - Status transitions per R13.7; `set_status` accepts `posted` only (pending→posted); voiding uses `void_transaction`.
 - Category depth: a category with `parent_id` must reference a root (no parent), and a category that has children cannot get a parent (R13.9, R13.10); the service checks in the same transaction, a trigger repeats the check (`parent_id <> id` is a `CHECK`). `in_allowance` is per category (child and parent independent); reports roll child totals into the parent; the allowance uses the entry's own category.
-- Updates (R13.13–R13.15) go through `Service.Update`; amount edits only on single-entry expense or income; reconciled entries and voided transactions are immutable except for `reconciled_at`.
+- Updates go through `Service.Update`. **Field policy:** a voided transaction accepts no change; if any entry is reconciled, `amount`, account and `date` are frozen while `description`, `payee`, `notes` and the entry `category` stay editable; amount edits only on single-entry expense or income (R13.13–R13.15b). Split parts: each part needs an existing category and a positive amount; several parts may share a category (R13.3, R13.3b).
 
 ## Tools
 
@@ -68,9 +70,9 @@ Read-only enforcement stays in the shared registry filter: not listed **and** no
 
 - Mount `/v1` in `httpserver`; PAT middleware (R18.1–R18.6): `Authorization: Bearer luka_pat_<43 base64url>`; stored as SHA-256; `luka token create|revoke|list` (hashes never printed).
 - **Status mapping:** `invalid_argument` 400; `missing_idempotency_key` 400; `invalid_cursor` 400; `unauthenticated` 401; `insufficient_scope` 403; `not_found` 404; `conflict` 409; `idempotency_conflict` 409; `precondition_failed` 412; `too_large` 413; `rate_limited` 429; `internal` 500; `timeout` 503.
-- Every handler: body limit 1 MiB (`http.MaxBytesReader`), context deadline 10 s propagated to SQL (`ExecContext`), `Cache-Control: no-store`, no compression middleware, request id header `X-Request-Id`, token bucket per PAT hash (600/min). Writes are one SQL transaction so a deadline leaves no partial write.
-- **Idempotency:** the header value maps to `transactions.idempotency_key` for transaction POSTs (scope: the key is global per installation, as for tools); `request_hash` = SHA-256 of the canonical JSON body; same key and hash returns the stored result (200); same key and different hash → `idempotency_conflict`; the unique constraint makes concurrent claims safe (loser re-reads). Retention: forever (it is the transaction row).
-- **Cursors:** `base64url(json{k: last (date,id) or (rev,id), f: filter hash, m: HMAC})` signed with the existing session key. Lists order by a unique tuple (`(date, id)`, `(rev, id)`, `id`). The `changes` stream's high-water mark is the `revision` field in each page; clients pass it back as `since`.
+- Every handler: body limit 1 MiB (`http.MaxBytesReader`), context deadline 10 s propagated to SQL (`ExecContext`), `Cache-Control: no-store`, no compression middleware, request id header `X-Request-Id`, token bucket per PAT hash (600/min, isolated per token), and a global bound of 60 failed or missing-token requests per minute checked **before** the token lookup (429). Writes are one SQL transaction so a deadline leaves no partial write.
+- **Idempotency (all creating POSTs):** the `Idempotency-Key` header is claimed by inserting an `idempotency_records` row in the **same SQL transaction** as the write (operation name, SHA-256 of the canonical body, final status and response JSON). Same key, operation and body → the stored response with 200 and no write, whatever happened to the resource since; same key with another operation or body → `idempotency_conflict`; a concurrent loser hits the primary-key violation, rolls back, re-reads the winner's row and returns it. For transaction POSTs the key is also written to `transactions.idempotency_key` (global per installation, shared with the tools). An import commit under a key that already succeeded returns the stored response without touching the consumed token. Retention: forever.
+- **Cursors:** `base64url(json{k: last key, f: filter hash, w: watermark, m: HMAC})` signed with the session key. Lists order by a unique tuple (`(date, id)`, `(rev, id)`, `id`). A keyset read is not a snapshot: a row whose sort key changes between pages may repeat or be skipped (R18.10b, documented); clients needing exactness use `/changes`. **Change stream:** the first page fixes `watermark` = current revision; every page returns only changes with `rev <= watermark`, ordered `(rev, id)`, the cursor carries the last `(rev, id)` and the watermark, and `watermark` is returned as the value to pass as `since` next time (valid only once `next_cursor` is null). A revision's changes spanning pages are safe because the cursor orders by `(rev, id)` and the watermark does not move.
 - **Routes:** `GET /v1/accounts`, `/categories`, `/transactions?from&to&account&category&status&q&limit&cursor`, `/transactions/{id}`, `/balances`, `/allowance?date`, `/changes?since&cursor`, `/summary?from&to`; `POST /v1/accounts` (201), `/categories` (201), `/transactions` (201; `kind` `expense|income|transfer|split`), `/transactions/{id}/void` (200), `/reconciliations` (200), `/imports` (preview 200 or commit 201 by `confirm_token`); `PATCH /v1/transactions/{id}` (200). Schemas are in `openapi.json`.
 - Money: `{"amount":"35000.00","currency":"COP"}`; entry amounts are signed from the account's side.
 
@@ -100,12 +102,11 @@ Read-only enforcement stays in the shared registry filter: not listed **and** no
 ## Testing
 
 Tests are written first. Migration tests build a version-3 database by running the real `0001`–`0003` scripts and inserting synthetic rows,
-migrate, and compare balances, totals and allowance weeks; a round trip export→migrate→import compares **every field of every table** (not aggregates only).
+migrate, and compare balances, totals and allowance weeks; a round trip export→migrate→import compares **every field of every exported table** (R12.10), the export of format 1 (R12.11) and the next write's revision (R12.12).
 MCP protocol tests use the SDK client; the golden file lives in `internal/mcpserver/testdata`. API tests run against `httptest` with a real SQLite file.
 The lint command is `golangci-lint run` as in CI.
 
 ## Export format 2
 
-`manifest.json` gains `format: 2` (independent of `schema_version`) and the tables `import_batches`, `balance_assertions`, `changes`; OAuth,
-tokens and preview tokens are never exported. `luka import` reads format 1 (no `format` key) by treating missing new fields as defaults and
+`manifest.json` gains `format: 2` (independent of `schema_version`), `revision` and `baseline` (restored on import so the next write is monotonic, R12.12), and the tables `import_batches`, `balance_assertions`, `changes` (ids preserved); OAuth, API tokens, preview tokens and idempotency records are never exported (R12.13). `luka import` reads format 1 (no `format` key) by treating missing new fields as defaults and
 copying each transaction's category to its entries, as the migration does.
