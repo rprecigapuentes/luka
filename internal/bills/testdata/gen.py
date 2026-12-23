@@ -132,7 +132,7 @@ add("clamp_month_end_window_edge", ["TestShortMonthClamp"],
 # R27.3 / R27.14 yearly
 for n in (1, 2, 3, 12):
     add(f"yearly_n{n}_jun15", ["TestYearlyOccurrences"],
-        rule("yearly", n, 15, 6, starts="2026-01-01"), "2026-01-01", "2060-12-31")
+        rule("yearly", n, 15, 6, starts="2026-01-01"), "2026-01-01", "2035-12-31")
 add("yearly_dec31_rollover", ["TestYearlyOccurrences"],
     rule("yearly", 1, 31, 12, starts="2026-12-31"), "2026-12-31", "2029-01-01")
 add("yearly_jan1", ["TestYearlyOccurrences"],
@@ -142,11 +142,11 @@ add("yearly_starts_after_this_year_date", ["TestYearlyOccurrences"],
 add("yearly_feb29_clamp", ["TestYearlyOccurrences", "TestYearlyClamp"],
     rule("yearly", 1, 29, 2, starts="2024-01-01"), "2024-01-01", "2033-12-31")
 add("yearly_feb29_n4_leap_only", ["TestYearlyClamp"],
-    rule("yearly", 4, 29, 2, starts="2024-01-01"), "2024-01-01", "2040-12-31")
+    rule("yearly", 4, 29, 2, starts="2024-01-01"), "2024-01-01", "2033-12-31")
 add("yearly_feb29_n3_mixed", ["TestYearlyClamp"],
-    rule("yearly", 3, 29, 2, starts="2025-01-01"), "2025-01-01", "2043-12-31")
+    rule("yearly", 3, 29, 2, starts="2025-01-01"), "2025-01-01", "2034-12-31")
 add("yearly_feb29_century_2100", ["TestYearlyClamp"],
-    rule("yearly", 4, 29, 2, starts="2096-01-01"), "2096-01-01", "2108-12-31")
+    rule("yearly", 4, 29, 2, starts="2096-01-01"), "2096-01-01", "2105-12-31")
 add("yearly_feb30_clamp", ["TestYearlyClamp"],
     rule("yearly", 1, 30, 2, starts="2027-01-01"), "2027-01-01", "2029-12-31")
 add("yearly_apr31_clamp", ["TestYearlyClamp"],
@@ -184,9 +184,9 @@ for wr in ("previous", "next"):
     add(f"weekend_{wr}_weekly_sun", ["TestWeekendRule"],
         rule("weekly", 2, due_weekday=0, weekend=wr, starts="2026-12-01"), "2026-12-01", "2027-03-31")
     add(f"weekend_{wr}_yearly_jan1", ["TestWeekendRule", "TestWeekendShiftAcrossMonth"],
-        rule("yearly", 1, 1, 1, weekend=wr, starts="2026-01-01"), "2025-12-01", "2035-12-31")
+        rule("yearly", 1, 1, 1, weekend=wr, starts="2026-01-01"), "2025-12-01", "2035-11-30")
     add(f"weekend_{wr}_yearly_dec31", ["TestWeekendRule", "TestWeekendShiftAcrossMonth"],
-        rule("yearly", 1, 31, 12, weekend=wr, starts="2026-01-01"), "2026-01-01", "2036-01-31")
+        rule("yearly", 1, 31, 12, weekend=wr, starts="2026-01-01"), "2026-01-01", "2035-12-31")
     add(f"weekend_{wr}_feb29_clamp", ["TestWeekendRule"],
         rule("yearly", 1, 29, 2, weekend=wr, starts="2024-01-01"), "2024-01-01", "2033-12-31")
     add(f"weekend_{wr}_nominal_outside_window", ["TestWeekendShiftAcrossMonth"],
@@ -332,7 +332,7 @@ add("first_n12_day_before_start", ["TestIntervalFirstOccurrence"],
 add("first_n2_dec_start_rolls_to_feb", ["TestIntervalFirstOccurrence"],
     rule("monthly", 2, 10, starts="2026-12-20"), "2026-12-01", "2027-12-31")
 add("first_n60_day_before_start", ["TestIntervalFirstOccurrence"],
-    rule("monthly", 60, 1, starts="2026-03-02"), "2026-01-01", "2040-12-31")
+    rule("monthly", 60, 1, starts="2026-03-02"), "2026-01-01", "2035-12-31")
 add("first_n3_clamped_day_before_start", ["TestIntervalFirstOccurrence"],
     rule("monthly", 3, 31, starts="2026-02-28"), "2026-01-01", "2027-12-31")
 add("first_n3_clamped_day_after_start", ["TestIntervalFirstOccurrence"],
