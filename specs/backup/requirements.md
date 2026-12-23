@@ -1,6 +1,6 @@
 ---
 feature: backup
-spec_status: approved
+spec_status: draft
 card_exception: personal repository; no company card or kanban id
 format_exception: this repository's established spec format (front matter above, no company nine-field header)
 harness: null
@@ -133,6 +133,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R38.3 | THE SYSTEM SHALL order the service after `network-online.target` and want it | dotfiles: check-units.sh | — |
 | R38.4 | THE SYSTEM SHALL read the server URL and token path from `~/.config/luka/backup.env` and the token from a `0600` file in `~/.config/luka/`, neither stored in the repository | dotfiles: check-units.sh (no URL or token in the package) | — |
 | R38.5 | WHEN the service fails THE SYSTEM SHALL run a notifier unit that calls `notify-send` | dotfiles: check-notify.sh | — |
+| R38.5b | THE SYSTEM SHALL notify at most once per calendar day for failures, however many hourly retries fail | dotfiles: check-notify.sh | — |
 | R38.6 | WHERE `~/.config/luka/ntfy.env` exists THE SYSTEM SHALL also post the failure to the ntfy topic with a Bearer token and never print it | dotfiles: check-notify.sh (fake server) | — |
 | R38.6b | THE SYSTEM SHALL pass the ntfy token to `curl` from a file or standard input, never on the command line | dotfiles: check-notify.sh | — |
 | R38.7 | WHERE `ntfy.env` does not exist THE SYSTEM SHALL skip ntfy silently | dotfiles: check-notify.sh | — |

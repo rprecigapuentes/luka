@@ -1,6 +1,6 @@
 ---
 feature: backup
-spec_status: approved
+spec_status: draft
 harness: null
 ---
 
@@ -15,7 +15,7 @@ Requirements: [requirements.md](requirements.md).
  ───────────────────                         ──────────────────────────────
  GET  /v1/export  ── tar + sha256 header ──▶ luka backup pull
  POST /v1/export/ack ◀── machine, sha256 ──   1 download to temp
- backup_acks table                            2 check archive sha256 + manifest sha256
+ backup_acks table                            2 check archive sha256 + checksums.json
  reminder job: "no copy in 7 days"            3 import into throwaway DB, export, compare
                                               4 fsync, atomic rename into daily/, rotate
                                               5 ack (best effort)
@@ -29,7 +29,7 @@ The server only reads; the client never writes to the server except the acknowle
 - **Checksums.** The archive carries a separate `checksums.json` (name → sha256 and size) and `manifest.json` is unchanged, because the importer decodes it with `DisallowUnknownFields`; an older binary imports the archive and ignores the extra file. `luka import` verifies `checksums.json` when present (R34.3–R34.3d).
 - **Token scope.** `api_tokens` exists since migration 0004 with `scope IN ('read','write')`. The backup phase's migration (the next free number when it is implemented; the table is tiny and has no foreign keys pointing at it) rebuilds it with `id TEXT PRIMARY KEY` (random, short, shown by `token list` and used by `token revoke`), `label`, `scope IN ('read','write','export')` and copies every row, generating ids for old rows (R34.7b), creates `backup_acks(id INTEGER PRIMARY KEY AUTOINCREMENT, machine TEXT NOT NULL, archive_sha256 TEXT NOT NULL, verified_at TEXT NOT NULL, created_at TEXT NOT NULL)` and `served_exports(sha256 TEXT PRIMARY KEY, served_at TEXT NOT NULL)` (the hashes the server really served, last 100, so an acknowledgement cannot be forged, R37.2b). Foreign keys do not reference these tables; the migration follows the store's migration procedure (failure injection per phase, `foreign_key_check` before commit, foreign keys restored on every exit), which the store generalizes from version 4 to the migration's version when this task starts (R34.7c, R34.7d). The data-api schema for `api_tokens` is amended to this shape; data-api task D-T11 reuses this phase's token commands and middleware and only adds the `read` and `write` routes.
 - **PAT minimal mechanism.** The data-api spec describes PATs but implements none yet. This phase implements only what `export` needs, under the data-api contract so data-api reuses it: `luka token create --scope export --days N` prints the token once with its id (32 random bytes, base64url, prefix `luka_pat_` as in the data-api design), stores the SHA-256 hash, `luka token list` shows ids and metadata, never hashes or values; `luka token revoke <id>` revokes (R34.7e–R34.7g); a bearer middleware on `/v1/export*` resolves the hash, checks expiry and revocation and the scope; a PAT is refused on `/mcp` and an OAuth token on `/v1` (R34.7–R34.9). The owner runs `luka token create` himself on the server; no agent sees the token.
-- **Rate limits.** 30 requests per minute per token, and 30 requests per minute per address with a missing or invalid token, answered 429 before any hash lookup (R34.11, R34.11b), in memory.
+- **Rate limits.** 30 requests per minute per token, keyed by the token and not by the client address (R34.11); and the data-api R18.19c bound for failed lookups: more than 60 requests a minute whose token lookup fails get 429 after the lookup, while a valid token keeps being served (R34.11b). The failed-lookup counter is the same one D-T11 uses for all of `/v1`, implemented once, in memory.
 - **HTTPS.** TLS is the existing front end's job; the client refuses non-HTTPS URLs except loopback (R35.1b).
 - **Reminder line.** The reminder job of the bills phase (R33) asks `backup_acks` for the newest receipt time (the server's clock, not the client's); if none is newer than 7 days and an export token older than 7 days exists, the morning message gets "No verified backup copy in 7 days" (R37.3, R37.3d). It counts as something to report, so bills R33.5 reads "nothing to report" only without it (R37.3c); it needs the `LUKA_NTFY_*` variables like the rest of the reminder (R37.3e). This part depends on bills task BL-T8 and is implemented after it.
 
@@ -56,7 +56,7 @@ Stow package `luka-backup/`:
 
 - `.config/systemd/user/luka-backup.service`: `Type=oneshot`, `After=network-online.target`, `Wants=network-online.target`, `EnvironmentFile=%h/.config/luka/backup.env` (`LUKA_URL`, `LUKA_TOKEN_FILE`, `LUKA_BACKUP_DIR`), `ExecStart=%h/.local/bin/luka backup pull --url ${LUKA_URL} --token-file ${LUKA_TOKEN_FILE} --dir ${LUKA_BACKUP_DIR}`, `OnFailure=luka-backup-notify.service`.
 - `.config/systemd/user/luka-backup.timer`: `OnBootSec=3min`, `OnCalendar=daily`, `OnCalendar=hourly` (retries, R38.2b), `Persistent=true`, `[Install] WantedBy=timers.target`.
-- `.config/systemd/user/luka-backup-notify.service` and `.local/bin/luka-backup-notify`: `notify-send` with the failure line; if `~/.config/luka/ntfy.env` exists, `curl` posts to the topic with the Bearer token passed through a header file, never on the command line (R38.6b).
+- `.config/systemd/user/luka-backup-notify.service` and `.local/bin/luka-backup-notify`: `notify-send` with the failure line, at most once per day (a stamp file in `~/.cache/luka/`), since the hourly retries would otherwise notify up to 24 times a day (R38.5b); if `~/.config/luka/ntfy.env` exists, `curl` posts to the topic with the Bearer token passed through a header file, never on the command line (R38.6b).
 - `README.md` and a section in `SYSTEMD.md`: create the token on the server (`luka token create --scope export --days 365`), write `~/.config/luka/backup.env` and the token file (`chmod 600`), `stow luka-backup`, `systemctl --user enable --now luka-backup.timer`.
 - Checks (`check-units.sh`, `check-notify.sh`): `systemd-analyze --user verify`, grep that no URL or token is in the package, and the notifier against a local fake HTTP server (R38).
 
@@ -90,7 +90,7 @@ The `luka` binary on the PCs is built from this repository (`go build ./cmd/luka
 | Situation | Result |
 |---|---|
 | Server unreachable or 5xx | non-zero exit, copies untouched, notifier runs |
-| Hash mismatch, manifest mismatch or round-trip difference | download discarded, copies untouched, non-zero exit |
+| Hash mismatch, checksum mismatch or round-trip difference | download discarded, copies untouched, non-zero exit |
 | Killed mid-download | only `tmp-*` leftovers, removed next run |
 | Disk full | write fails before rename, copies untouched |
 | Both machines pulled the same day | each keeps its own copy |

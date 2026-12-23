@@ -1,6 +1,6 @@
 ---
 feature: backup
-spec_status: approved
+spec_status: draft
 harness: null
 ---
 
@@ -16,6 +16,6 @@ Each task is one PR: tests first (red), implementation, green, auditor in code m
 | BK-T4 | `internal/backup` and `luka backup pull`: download, hash and manifest checks, round trip, atomic rename, flock, version and regression guards | R35.1–R35.12 (including R35.12, R35.1f, R35.1g, R35.3c, R35.3d, R35.5c) | Fake server; killed-process test | — |
 | BK-T5 | Retention, `luka backup status`, `state.json` | R36.1–R36.7 (including R36.6b) | Clock injection | — |
 | BK-T6 | Acknowledgement endpoint, `backup_acks`, `served_exports`, client ack | R37.0–R37.2f | Forged-hash test; receipt time | — |
-| BK-T7 | Dotfiles card (repository `40-dotfiles`, branch and PR): stow package, units, notifier, checks, README and `SYSTEMD.md` | R38.1–R38.10 | `systemd-analyze` clean; notifier test against a fake server | — |
+| BK-T7 | Dotfiles card (repository `40-dotfiles`, branch and PR): stow package, units, notifier, checks, README and `SYSTEMD.md` | R38.1–R38.10 (including R38.5b) | `systemd-analyze` clean; notifier test against a fake server | — |
 | BK-T8 | Stale-copy line in the reminder message (needs bills BL-T8) | R37.3–R37.3e | Fake ntfy server; amends bills R33.5 (nothing to report excludes the stale line); closes with BL-T8, outside BK-T9's gate | blocked until BL-T8 |
 | BK-T9 | Restore runbook and its test; final gate: every criterion except BK-T8's (R37.3–R37.3e) run and recorded, final auditor in code mode | R39.1–R39.5, all except R37.3–R37.3e | Result column complete | — |
