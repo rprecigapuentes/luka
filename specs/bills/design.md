@@ -17,9 +17,10 @@ An **obligation** is a rule ("internet, 90,000, monthly on the 15th"); an **occu
 | Package | Responsibility |
 |---|---|
 | `internal/bills` | pure: `Occurrences(rule, from, to)`, weekend shift, short-month clamp; `DueSource` interface and `Item` type; no I/O |
-| `internal/store` | migration 0005 |
+| `internal/store` | migration 0005 (adds `reminder_state`) |
 | `internal/service` | obligations, payments, views; merges registered sources |
-| `internal/tools` | six tools on the existing registry |
+| `internal/tools` | seven tools on the existing registry |
+| `internal/reminder` | daily ntfy reminder job: configuration, message, schedule, retry; tested against `httptest` only |
 | `internal/export` | format 3 |
 
 ## Due-date rules
@@ -36,9 +37,10 @@ An **obligation** is a rule ("internet, 90,000, monthly on the 15th"); an **occu
 | Table | Columns |
 |---|---|
 | `obligations` | `id TEXT PRIMARY KEY`, `kind` (`recurring`,`one_off`), `name TEXT NOT NULL`, `payee`, `amount INTEGER NOT NULL CHECK (amount > 0)` (expected or typical, minor units), `amount_kind` (`fixed`,`variable`), `amount_min INTEGER`, `amount_max INTEGER`, `currency CHECK IN ('COP','USD','EUR')`, `account_id` FK accounts, `category_id` FK categories, `frequency` (`weekly`,`monthly`,`yearly`; null for `one_off`), `interval_n INTEGER CHECK (interval_n BETWEEN 1 AND 60)`, `due_day INTEGER CHECK (due_day BETWEEN 1 AND 31)`, `due_month INTEGER CHECK (due_month BETWEEN 1 AND 12)`, `due_weekday INTEGER CHECK (due_weekday BETWEEN 0 AND 6)`, `weekend_rule` (`none`,`previous`,`next`) `NOT NULL DEFAULT 'none'`, `due_on TEXT` (one-off), `starts_on TEXT NOT NULL`, `ends_on TEXT`, `auto_debit INTEGER NOT NULL DEFAULT 0`, `late_fee INTEGER CHECK (late_fee >= 0)`, `notes`, `created_at`, `source`, `rev` |
+| `reminder_state` | `id INTEGER PRIMARY KEY CHECK (id = 1)`, `last_run_on TEXT NOT NULL` |
 | `obligation_payments` | `id TEXT PRIMARY KEY`, `obligation_id` FK, `due_date TEXT NOT NULL`, `expected_amount INTEGER NOT NULL` (the obligation's amount when the payment was recorded, R28.12b), `status` (`paid`,`skipped`), `paid_on TEXT`, `transaction_id` FK transactions (null when skipped), `created_tx INTEGER NOT NULL DEFAULT 0`, `voided_at`, `void_reason`, `voided_source`, `created_at`, `source`, `rev` |
 
-Constraints (R26.6, R26.8, R26.9): `recurring` has `frequency`, `interval_n` and the day field its frequency needs (`due_day` for monthly, `due_day` and `due_month` for yearly, `due_weekday` for weekly) and no `due_on`; `one_off` has `due_on` and none of them; `skipped` has no transaction and `paid` has one; `void_reason`, `voided_at`, `voided_source` all null or all set; `amount_kind = 'fixed'` has null `amount_min`/`amount_max`; every foreign key `ON DELETE RESTRICT`. Unique indexes: `(obligation_id, due_date) WHERE voided_at IS NULL` and `(transaction_id) WHERE transaction_id IS NOT NULL AND voided_at IS NULL`. Indexes on every foreign key column (R26.5).
+Constraints (R26.6, R26.8, R26.9): `recurring` has `frequency`, `interval_n` and the day field its frequency needs (`due_day` for monthly, `due_day` and `due_month` for yearly, `due_weekday` for weekly) and no `due_on`; `one_off` has `due_on` and none of them; `skipped` has no transaction and `paid` has one; `void_reason`, `voided_at`, `voided_source` all null or all set; `amount_kind = 'fixed'` has null `amount_min`/`amount_max`; every foreign key `ON DELETE RESTRICT`. Unique indexes (R26.9, R26.9b): `(obligation_id, due_date) WHERE voided_at IS NULL` and `(transaction_id) WHERE transaction_id IS NOT NULL AND voided_at IS NULL` (a transaction freed by a void can be linked again). Indexes on every foreign key column (R26.5).
 
 ### Migration procedure
 
@@ -46,10 +48,11 @@ No existing table is rebuilt, so foreign keys stay ON: create the two tables and
 
 ## Money and dates
 
-Money is integer minor units in the database; tool inputs and outputs are decimal strings in major units, converted half-even with the currency's scale. Dates are text `YYYY-MM-DD`; "today" is the service clock's date in its location (`WithClock` in tests).
+Money is integer minor units in the database; tool inputs and outputs are decimal strings in major units. An input with more decimals than the currency's minor unit is rejected, never rounded (R28.19), as the existing tools do. Dates are text `YYYY-MM-DD`; "today" is the service clock's date in its location (`WithClock` in tests).
 
 ## Payments and the ledger
 
+- **Nothing is written without confirmation (owner decision 1).** No view, tool or job creates a transaction; only an explicit `mark_obligation_paid` without `skip` does (R29.11). An auto-debit occurrence is just flagged: it stays unpaid until confirmed (R29.12). `pending_confirmations` lists what awaits confirmation and the server instructions make the client ask the owner (R30.10, R31.10).
 - `mark_obligation_paid(obligation_id, due_date, transaction_id?, account?, amount?, paid_on?, skip?, idempotency_key)`. `due_date` must be one of the generated occurrences (R29.4).
 - With `transaction_id`: the transaction must be a non-voided expense in the obligation's currency not linked to another occurrence (R29.1b, R29.1c); the link is the whole write.
 - Without it: in one SQL transaction create one expense (amount: given, else the fixed amount, required for variable; account: given, else the obligation's, else error; category: the obligation's; date `paid_on` default today; no allowance override: the category decides, R29.2d) and the payment with `created_tx = 1` (R29.2, R29.3).
@@ -59,13 +62,20 @@ Money is integer minor units in the database; tool inputs and outputs are decima
 
 ## Views
 
+`ends_on` bounds occurrence **generation**, not visibility: an unpaid occurrence due on or before `ends_on` stays listed as overdue within `overdue_days` (R30.2d). Ordering is `(due_date, name, source, id)`, so truncation is deterministic (R30.5b).
+
 - `upcoming_payments(days, overdue_days?, response_format?)`: generates occurrences for `[today − overdue_days, today + days]` for every obligation active in that window (not past `ends_on`), subtracts those with a non-voided payment, asks every registered `DueSource` for its unpaid items in the same window, merges by `(due_date, name)` and splits into `overdue` (before today), `due_today` and `upcoming`; per-currency totals; cap 100 with `remaining` and a hint, totals over the full window (R30.1–R30.4). `days = 0` returns the two urgent sections. Late fee and `days_overdue` appear on overdue items.
-- `DueSource`: `Due(ctx, from, to) ([]Item, error)` returns **every** item due in the window, each with `Paid bool`; `Item{ID, Name, Payee, Due, Amount, Currency, Kind, Source, LateFee, Paid}`. `upcoming_payments` keeps the unpaid ones, `commitments_summary` all of them (R30.6c, R30.6d). The debts phase registers one source reporting every installment due in the window of each open loan and card plan from its own schedule and events; it copies nothing (R30.5, R30.6). A failing source is reported in `warnings` (R30.6b).
+- `DueSource`: `Due(ctx, from, to) ([]Item, error)` returns **every** item due in the window, each with `Paid bool`; `Item{ID, Name, Payee, Due, Amount, Currency, Kind, Source, LateFee, AutoDebit, Paid}` (a source that does not know `AutoDebit` leaves it false). `upcoming_payments` keeps the unpaid ones, `commitments_summary` all of them (R30.6c, R30.6d). The debts phase registers one source reporting every installment due in the window of each open loan and card plan from its own schedule and events; it copies nothing (R30.5, R30.6). A failing source is reported in `warnings` (R30.6b).
+- `pending_confirmations(overdue_days?)`: unpaid occurrences due on or before today, within `overdue_days`, from obligations and sources, most overdue first, each with a `question` and, for variable obligations, the typical amount and range (R30.10). It is the list the client reads at the start of a conversation.
 - `commitments_summary(month)`: occurrences whose adjusted due date is in the month, any status, per currency, with paid or skipped ones taking the amount stored on their payment and the others the current terms: sum of fixed amounts, sum of variable typical amounts, count, plus registered source items (R30.7).
 
 ## Tools
 
-`record_obligation`, `update_obligation`, `mark_obligation_paid`, `void_obligation_payment` (writes), `upcoming_payments`, `commitments_summary` (reads), registered in the existing registry with the same bearer and scope checks as the other tools. The registry foundation (annotations, output schemas, structured content) belongs to debts task DB-T4 and then covers these tools too; until then they follow the existing registry shape. The registry has 12 tools today; bills adds 6 (18), debts 4 (22) and data-api's remaining 8 (30): the budget is met exactly, and `TestToolCountBudget30` runs against the registry as built at each task (R31.6). Descriptions teach natural-language use (R31.4, R31.5): "my internet bill is 90,000 a month on the 15th" becomes `name` "internet", `amount` "90000", `frequency` "monthly", `due_day` 15.
+`record_obligation`, `update_obligation`, `mark_obligation_paid`, `void_obligation_payment` (writes), `upcoming_payments`, `commitments_summary`, `pending_confirmations` (reads), registered in the existing registry with the same bearer and scope checks as the other tools. The registry foundation (annotations, output schemas, structured content) belongs to debts task DB-T4 and then covers these tools too; until then they follow the existing registry shape. The registry has 12 tools today; bills adds 7 (19), debts 4 (23) and data-api's remaining 8 (31: over budget by one, see open question 6): the budget is met exactly, and `TestToolCountBudget30` runs against the registry as built at each task (R31.6). Descriptions teach natural-language use (R31.4, R31.5): "my internet bill is 90,000 a month on the 15th" becomes `name` "internet", `amount` "90000", `frequency` "monthly", `due_day` 15.
+
+## Reminders (owner decision 2)
+
+`internal/reminder` runs a loop inside `luka serve`: every minute it asks whether `now ≥ send time` (default 07:00 in the service location, `LUKA_REMINDER_TIME`) and `reminder_state.last_run_on < today`. If so it queries the same views (`upcoming_payments` for today, overdue and the next 3 days, plus sources), and: nothing to report → set `last_run_on = today` and send nothing (R33.5, R33.6); else POST to `LUKA_NTFY_URL` with `Authorization: Bearer LUKA_NTFY_TOKEN`, `Title: Luka payments`, `Priority` 4 if anything is overdue else 3, body UTF-8 text in three sections (due today, overdue, next 3 days) with one line per item `name amount currency due date`, cut at 4,000 bytes at an item boundary (R33.4, R33.9, R33.10). A 2xx answer sets `last_run_on = today`; any other answer or error is logged (host only, never the token) and the day stays unhandled, retried every 15 minutes up to four times (R33.7, R33.8). Panics in the job are recovered; `luka serve` keeps running (R33.7b). With either variable unset it logs once at startup that reminders are off (R33.2). The HTTP client and the clock are injected; every test uses `httptest` and no test reaches a real ntfy (R33.12). The job reads and never writes the ledger (R33.11).
 
 ## Threat model (STRIDE, short)
 
@@ -74,7 +84,7 @@ Money is integer minor units in the database; tool inputs and outputs are decima
 | Spoofing | tools reached without scope | same middleware as `/mcp` | planned test R31.3 |
 | Tampering | a paid occurrence silently re-marked or its transaction voided | unique indexes, `void_transaction` guard, void only through `void_obligation_payment` | planned tests R26.9, R29.5, R29.9 |
 | Repudiation | who marked a payment | `source` on every row | planned test R31.7 |
-| Information disclosure | payee and notes | lists return concise fields; logs omit payee and notes | planned tests R30.2, R31.9 |
+| Information disclosure | payee and notes; the ntfy token and topic | lists return concise fields; logs omit payee and notes; the token is never logged and only the topic host is | planned tests R30.2, R31.9, R33.8 |
 | Denial of service | huge windows, many obligations | window ≤ 3,660 days, rows ≤ 100, text limits | planned tests R27.9, R30.3 |
 | Elevation | read token calling writes | registry filter and call-time check | planned test R31.3 |
 | Prompt injection | names or notes containing instructions | free text returned as data | partly verified: client behavior unverified |
@@ -89,10 +99,11 @@ Money is integer minor units in the database; tool inputs and outputs are decima
 | Schedule edit after a payment | `precondition_failed` with a hint |
 | Idempotency key reused with other input | `idempotency_conflict` |
 | A due source fails | obligations still returned, `warnings` names the source |
+| ntfy unreachable or non-2xx | logged, day left unhandled, bounded retries, `luka serve` unaffected |
 
 ## Export format 3
 
-`manifest.format = 3`; `obligations` and `obligation_payments` with every field; `idempotency_records` and tokens never exported. Formats 1 and 2 import with empty tables; each imported row passes the same domain validation as the service.
+`manifest.format = 3`; `obligations` and `obligation_payments` with every field (`reminder_state` is never exported, R32.6); `idempotency_records` and tokens never exported. Formats 1 and 2 import with empty tables; each imported row passes the same domain validation as the service.
 
 ## Testing
 

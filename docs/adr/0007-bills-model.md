@@ -10,7 +10,8 @@ The owner wants to stop paying late fees. The database knows payments after they
 - Occurrences are generated on demand by a pure function and never stored, as debt schedules are; an `obligation_payments` row records the outcome (paid with a transaction, or skipped). Status is derived from it and today's date.
 - Paying creates or links an expense transaction; voiding goes through a dedicated tool so the link and the ledger stay consistent. Schedule fields are locked once a payment exists.
 - Debt installments join the view through a `DueSource` interface, not by copying rows.
-- Reminders are out of scope: the data and the overdue/due-today query are ready; the channel is the owner's decision.
+- Nothing is deducted automatically, auto-debit included (owner decision): occurrences are pending, due or overdue until the owner confirms with `mark_obligation_paid`; the MCP lists what awaits confirmation and its instructions make the client ask.
+- Reminders go out through the owner's self-hosted ntfy (owner decision): one daily message, last run stored in the database, errors logged and never fatal.
 
 ## Alternatives
 - Store every future occurrence. Rejected: stale after any edit, many rows.
@@ -19,4 +20,4 @@ The owner wants to stop paying late fees. The database knows payments after they
 - Do nothing: late fees continue.
 
 ## Consequences
-New package `internal/bills`, migration 0005, six tools (18 now; 30 once debts and the remaining data-api tools land). Debts are renumbered to migration 0006. Holidays and reminders remain open questions.
+New package `internal/bills`, migration 0005, seven tools (19 now), a reminder job and migration 0005. Debts are renumbered to migration 0006. Holidays and reminders remain open questions.
