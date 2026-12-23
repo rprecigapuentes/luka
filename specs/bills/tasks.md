@@ -20,3 +20,8 @@ Each task is one PR: tests first (red), implementation, green, `auditor` in code
 | BL-T8 | `internal/reminder`: ntfy daily job, `reminder_state`, config, retry, fake-server tests; docs; final gate: every criterion run and recorded, final auditor in code mode | R33.1–R33.12 (including R33.2c, R33.4g, R33.4e, R33.4f, R33.2b, R33.4d, R33.7c–R33.7h, R33.8b, R33.8c), R26.10, R32.6, all except R29.9b, R29.9c, R29.9d | Result column complete; no test contacts a real ntfy | — |
 
 Required follow-ups in the debts spec, to be done as a mechanical text change at the start of DB-T3 (not yet made, and not reopening the debts audit): debts migration 0005 becomes 0006, schema version 5 becomes 6, export format 3 becomes 4; debts registers a `DueSource` returning every installment due in a window, paid or not, for non-voided loans and card plans open or closed (a task to add to debts DB-T6).
+
+## State at 2026-12-23 evening
+
+- BL-T1 done: spec approved (spec-mode auditor claude-sonnet-5-5, round 8 PASS; rounds 1-7 FAIL, addressed). Merged in PR 21. No code yet.
+- Order decided by the owner: backup phase first (`specs/backup/`), then BL-T2 (occurrence generation with an independent `gen.py`, tests first), BL-T3 migration and so on; debts DB-T3 onward after bills. Debts DB-T2 is merged (PR 20).
