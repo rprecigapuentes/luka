@@ -19,7 +19,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 ## Rules that hold for every task
 
 - The 12 original tools and the data-api tools keep behavior, except the guards on transactions linked to a payment (R29.9, R29.9b, R29.9c); `TestNetWorth` is untouched.
-- **No floats for money.** Money is integer minor units, decimal strings in major units at interfaces (`"90000.00"`); an interface amount with more decimals than the currency's minor unit is rejected with `invalid_argument`, as the existing tools do, and never rounded (R28.19); internal computations round half-even.
+- **No floats for money.** Money is integer minor units, decimal strings in major units at interfaces (`"90000.00"`); an interface amount with more than two decimals is rejected with `invalid_argument`, for every currency including COP, as the existing money model does, and never rounded (R28.19); internal computations round half-even.
 - Dates are `YYYY-MM-DD` in the service location (America/Bogota by default); "today" is the service clock's local date.
 - Every new write tool takes an `idempotency_key`; keys, hashes and the original response live in `idempotency_records` (migration 0004) in the same SQL transaction as the write.
 - Every row written stores its origin in `source`. Corrections never delete: payments get `voided_at`.
@@ -43,7 +43,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R26.8 | THE SYSTEM SHALL reject at the database, by CHECK, an obligation whose kind, frequency, amount kind or weekend rule is outside its allowed values | store: TestObligationChecks (int) | — |
 | R26.9 | THE SYSTEM SHALL allow at most one non-voided payment per obligation and due date, by a unique index | store: TestPaymentUniquePerOccurrence | — |
 | R26.9b | THE SYSTEM SHALL allow at most one non-voided payment per transaction, by a unique index, so a transaction freed by a void can be linked again | store: TestPaymentUniquePerTransaction | — |
-| R26.10 | THE SYSTEM SHALL have a table `reminder_state` with at most one row holding `last_run_on` | store: TestReminderStateTable (int) | — |
+| R26.10 | THE SYSTEM SHALL have a table `reminder_state` with at most one row holding `last_run_on`, `attempt_day`, `attempts` and `next_attempt_at` | store: TestReminderStateTable (int) | — |
 
 ## R27. Due-date rules (pure code, `internal/bills`)
 
@@ -90,7 +90,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R28.16 | WHEN `update_obligation` is called with a key used for different input THE SYSTEM SHALL answer `idempotency_conflict` | service: TestUpdateObligationKeyConflict (int) | — |
 | R28.17 | WHEN an obligation is recorded THE SYSTEM SHALL store `source` and `created_at` | service: TestObligationSourceStored | — |
 | R28.18 | IF a name or payee exceeds 200 characters or notes exceed 2,000 THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestObligationTextLimits | — |
-| R28.19 | IF an amount has more decimals than the currency's minor unit THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field, and accept exact values (vectors: `"90000.5"` COP rejected, `"90000"` accepted, `"12.345"` USD rejected, `"12.34"` accepted) | service: TestAmountPrecisionRejected | — |
+| R28.19 | IF an amount has more than two decimals THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field, and accept up to two (vectors: `"90000.555"` COP rejected, `"90000.50"` COP accepted, `"90000"` accepted, `"12.345"` USD rejected, `"12.34"` USD accepted) | service: TestAmountPrecisionRejected | — |
 
 ## R29. Occurrences, payments and skips
 
@@ -189,7 +189,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R32.3 | WHEN a format 3 export is imported THE SYSTEM SHALL restore every row with identical values | export: TestExportImportBillsRoundTrip (int) | — |
 | R32.4 | IF an imported obligation or payment violates a CHECK, foreign key or the ledger rules THEN THE SYSTEM SHALL reject the whole import | export: TestImportRejectsInvalidBills (int) | — |
 | R32.5 | THE SYSTEM SHALL NOT export `idempotency_records` | export: TestExportOmitsIdempotency | — |
-| R32.6 | THE SYSTEM SHALL NOT export `reminder_state` | export: TestExportOmitsReminderState | — |
+| R32.6 | THE SYSTEM SHALL NOT export `reminder_state` (state of the reminder job, including attempts) | export: TestExportOmitsReminderState | — |
 
 ## R33. Reminders by ntfy (owner decision 2)
 
@@ -202,11 +202,14 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R33.4 | WHEN the local time reaches the send time and the day has not been handled THE SYSTEM SHALL publish one message with the items due today, overdue and due in the next 3 days | reminder: TestPublishesDailyMessage | — |
 | R33.4b | THE SYSTEM SHALL name each item and its amount and currency in the message, in the three sections | reminder: TestMessageNamesItemsAndAmounts | — |
 | R33.4c | THE SYSTEM SHALL include items from registered due sources | reminder: TestMessageIncludesSources | — |
+| R33.4d | THE SYSTEM SHALL build the message from the complete due-item collection, not from the 100-item capped view, so more than 100 short items all appear while the text stays under 4,000 bytes | reminder: TestMessageNotLimitedByViewCap | — |
 | R33.5 | WHEN there is nothing due today, overdue or in the next 3 days THE SYSTEM SHALL send nothing | reminder: TestNothingToReportSendsNothing | — |
 | R33.6 | WHEN a day has been handled (message sent, or nothing to report) THE SYSTEM SHALL store `last_run_on` in the database | reminder: TestStoresLastRunOn (int) | — |
 | R33.6b | WHEN the process restarts on a handled day THE SYSTEM SHALL NOT send again | reminder: TestNoResendAfterRestart (int) | — |
 | R33.6c | WHEN the process starts after the send time on an unhandled day THE SYSTEM SHALL send once | reminder: TestCatchUpSendsOnce (int) | — |
-| R33.7 | IF the publish fails or answers a non-2xx status THEN THE SYSTEM SHALL log it, leave the day unhandled and retry at most every 15 minutes, 4 times a day | reminder: TestFailureRetriesBounded | — |
+| R33.7 | IF the publish fails or answers a non-2xx status THEN THE SYSTEM SHALL log it, leave the day unhandled, store the attempt (`attempt_day`, `attempts`, `next_attempt_at` = now + 15 minutes) and retry no earlier than that, at most 4 attempts a day | reminder: TestFailureRetriesBounded (int) | — |
+| R33.7c | WHEN the process restarts after failed attempts THE SYSTEM SHALL honor the stored `next_attempt_at` and attempt count, so a restart neither publishes within 15 minutes of a failure nor resets the daily limit | reminder: TestRetryBoundSurvivesRestart (int) | — |
+| R33.7d | WHEN a new day starts THE SYSTEM SHALL reset the attempt count | reminder: TestAttemptsResetNextDay (int) | — |
 | R33.7b | IF publishing fails or panics THEN `luka serve` SHALL keep running | reminder: TestFailureNeverStopsServe | — |
 | R33.8 | THE SYSTEM SHALL send the token only as `Authorization: Bearer`, never log it and log the topic URL's host only | reminder: TestTokenNotLogged | — |
 | R33.9 | THE SYSTEM SHALL POST the message as UTF-8 text with an ASCII `Title` and priority 4 when anything is overdue, 3 otherwise, with a 10-second timeout | reminder: TestRequestShape | — |
