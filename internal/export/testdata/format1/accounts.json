@@ -1,0 +1,26 @@
+[
+  {
+    "id": "main",
+    "name": "Main",
+    "kind": "savings",
+    "currency": "COP",
+    "opening": "500000.00",
+    "opening_date": "2026-12-01"
+  },
+  {
+    "id": "card",
+    "name": "Card",
+    "kind": "credit_card",
+    "currency": "COP",
+    "opening": "-120000.50",
+    "opening_date": "2026-12-01"
+  },
+  {
+    "id": "usd",
+    "name": "Dollars",
+    "kind": "cash",
+    "currency": "USD",
+    "opening": "40.00",
+    "opening_date": "2026-12-01"
+  }
+]

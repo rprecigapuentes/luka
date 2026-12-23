@@ -1,0 +1,32 @@
+[
+  {
+    "transaction_id": "a28519472a7fb9dcffd4ae9a",
+    "account_id": "main",
+    "amount": "1000000.00",
+    "currency": "COP"
+  },
+  {
+    "transaction_id": "8853f4948424f0c717e6581f",
+    "account_id": "card",
+    "amount": "-35000.00",
+    "currency": "COP"
+  },
+  {
+    "transaction_id": "890cdcce0478ca541d34108b",
+    "account_id": "main",
+    "amount": "-999999.00",
+    "currency": "COP"
+  },
+  {
+    "transaction_id": "02843084ba1682473c549cb4",
+    "account_id": "main",
+    "amount": "-50000.00",
+    "currency": "COP"
+  },
+  {
+    "transaction_id": "02843084ba1682473c549cb4",
+    "account_id": "card",
+    "amount": "50000.00",
+    "currency": "COP"
+  }
+]

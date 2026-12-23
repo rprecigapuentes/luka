@@ -1,0 +1,12 @@
+[
+  {
+    "id": "food",
+    "name": "Food",
+    "in_allowance": true
+  },
+  {
+    "id": "rent",
+    "name": "Rent",
+    "in_allowance": false
+  }
+]

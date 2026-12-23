@@ -1,0 +1,322 @@
+[
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "kind",
+        "currency",
+        "opening"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Short unique id you choose, e.g. \"nu\"; used in every later call."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name."
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "savings",
+            "cash",
+            "credit_card",
+            "loan"
+          ],
+          "description": "What the account is."
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "COP",
+            "USD",
+            "EUR"
+          ],
+          "description": "The account's only currency."
+        },
+        "opening": {
+          "type": "string",
+          "description": "Opening balance, signed decimal string such as \"200000.00\" or \"-1500000.00\" for a debt."
+        },
+        "opening_date": {
+          "type": "string",
+          "description": "YYYY-MM-DD; defaults to today in America/Bogota."
+        }
+      }
+    },
+    "name": "create_account"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Short unique id you choose, e.g. \"food\"."
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name."
+        },
+        "in_allowance": {
+          "type": "boolean",
+          "description": "Whether expenses in this category count against the weekly allowance. Default false."
+        }
+      }
+    },
+    "name": "create_category"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "currency",
+        "week_start_day"
+      ],
+      "properties": {
+        "amount": {
+          "type": "string",
+          "description": "Decimal string with at most two decimals, in the account's currency, e.g. \"35000.00\". Never a JSON number."
+        },
+        "currency": {
+          "type": "string",
+          "enum": [
+            "COP",
+            "USD",
+            "EUR"
+          ],
+          "description": "Currency of the allowance."
+        },
+        "week_start_day": {
+          "type": "string",
+          "enum": [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday"
+          ],
+          "description": "First day of each week."
+        },
+        "starts_on": {
+          "type": "string",
+          "description": "First day of the first week, YYYY-MM-DD; defaults to the start of the current week."
+        }
+      }
+    },
+    "name": "set_allowance"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "name": "list_accounts"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "name": "list_categories"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "account",
+        "category",
+        "idempotency_key"
+      ],
+      "properties": {
+        "amount": {
+          "type": "string",
+          "description": "Decimal string with at most two decimals, in the account's currency, e.g. \"35000.00\". Never a JSON number."
+        },
+        "account": {
+          "type": "string",
+          "description": "Account id."
+        },
+        "category": {
+          "type": "string",
+          "description": "Category id."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it was for."
+        },
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD in America/Bogota; defaults to today there."
+        },
+        "idempotency_key": {
+          "type": "string",
+          "description": "Unique key for this operation; retrying with the same key returns the first result instead of writing twice."
+        }
+      }
+    },
+    "name": "record_expense"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "account",
+        "idempotency_key"
+      ],
+      "properties": {
+        "amount": {
+          "type": "string",
+          "description": "Decimal string with at most two decimals, in the account's currency, e.g. \"35000.00\". Never a JSON number."
+        },
+        "account": {
+          "type": "string",
+          "description": "Account id."
+        },
+        "description": {
+          "type": "string",
+          "description": "Where it came from."
+        },
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD in America/Bogota; defaults to today there."
+        },
+        "idempotency_key": {
+          "type": "string",
+          "description": "Unique key for this operation; retrying with the same key returns the first result instead of writing twice."
+        }
+      }
+    },
+    "name": "record_income"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "amount",
+        "from",
+        "to",
+        "idempotency_key"
+      ],
+      "properties": {
+        "amount": {
+          "type": "string",
+          "description": "Decimal string with at most two decimals, in the account's currency, e.g. \"35000.00\". Never a JSON number."
+        },
+        "from": {
+          "type": "string",
+          "description": "Source account id."
+        },
+        "to": {
+          "type": "string",
+          "description": "Destination account id."
+        },
+        "description": {
+          "type": "string",
+          "description": "Optional note."
+        },
+        "date": {
+          "type": "string",
+          "description": "YYYY-MM-DD in America/Bogota; defaults to today there."
+        },
+        "idempotency_key": {
+          "type": "string",
+          "description": "Unique key for this operation; retrying with the same key returns the first result instead of writing twice."
+        }
+      }
+    },
+    "name": "transfer"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "First day, YYYY-MM-DD."
+        },
+        "to": {
+          "type": "string",
+          "description": "Last day, YYYY-MM-DD."
+        },
+        "account": {
+          "type": "string",
+          "description": "Only transactions touching this account id."
+        },
+        "category": {
+          "type": "string",
+          "description": "Only this category id."
+        },
+        "limit": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum rows; the newest are kept."
+        }
+      }
+    },
+    "name": "list_transactions"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "name": "balances"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "date": {
+          "type": "string",
+          "description": "Any day in the week, YYYY-MM-DD; defaults to today in America/Bogota."
+        }
+      }
+    },
+    "name": "week_allowance"
+  },
+  {
+    "inputSchema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "reason"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Transaction id."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it is being voided."
+        }
+      }
+    },
+    "name": "void_transaction"
+  }
+]

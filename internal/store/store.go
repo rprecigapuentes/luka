@@ -34,7 +34,11 @@ var (
 )
 
 // Store is a handle on one SQLite database file.
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	// migrateHook injects failures after migration phases in package tests.
+	migrateHook func(context.Context, *sql.Tx, string) error
+}
 
 // Open creates the file (and its directory) if needed and migrates it to the
 // newest schema.
@@ -99,19 +103,74 @@ func (s *Store) migrate(ctx context.Context) error {
 	return nil
 }
 
-func (s *Store) apply(ctx context.Context, version int, script string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+func (s *Store) apply(ctx context.Context, version int, script string) (err error) {
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, conn.Close()) }()
+	if version == 4 {
+		if _, err = conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
+			return err
+		}
+		defer func() {
+			_, restoreErr := conn.ExecContext(context.Background(), `PRAGMA foreign_keys=ON`)
+			err = errors.Join(err, restoreErr)
+		}()
+	}
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, script); err != nil {
+	// Phase boundaries are part of the rebuild's failure-injection contract.
+	var part strings.Builder
+	for _, line := range strings.Split(script, "\n") {
+		if strings.HasPrefix(line, "-- phase: ") {
+			if _, err = tx.ExecContext(ctx, part.String()); err != nil {
+				return err
+			}
+			part.Reset()
+			if s.migrateHook != nil {
+				if err = s.migrateHook(ctx, tx, strings.TrimPrefix(line, "-- phase: ")); err != nil {
+					return err
+				}
+			}
+		} else {
+			part.WriteString(line)
+			part.WriteByte('\n')
+		}
+	}
+	if _, err = tx.ExecContext(ctx, part.String()); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE schema_meta SET version = ?`, version); err != nil {
+	if _, err = tx.ExecContext(ctx, `UPDATE schema_meta SET version = ?`, version); err != nil {
 		return err
+	}
+	if version == 4 {
+		rows, e := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
+		if e != nil {
+			return e
+		}
+		violated := rows.Next()
+		e = rows.Err()
+		closeErr := rows.Close()
+		if e != nil || closeErr != nil {
+			return errors.Join(e, closeErr)
+		}
+		if violated {
+			return errors.New("store: migration foreign_key_check failed")
+		}
 	}
 	return tx.Commit()
+}
+
+// BumpRevision advances the global revision inside the caller's write transaction.
+// The caller stamps changed rows and commits or rolls back that same transaction.
+func (s *Store) BumpRevision(ctx context.Context, tx *sql.Tx) (int64, error) {
+	var rev int64
+	err := tx.QueryRowContext(ctx, `UPDATE schema_meta SET revision=revision+1 RETURNING revision`).Scan(&rev)
+	return rev, err
 }
 
 // SchemaVersion is the number of the last applied migration (0 on an empty file).
@@ -244,13 +303,13 @@ func (s *Store) AddTransaction(ctx context.Context, t ledger.Transaction, key, s
 	}
 	defer func() { _ = tx.Rollback() }()
 	var cat any
-	if t.Category != "" {
+	if t.Kind != ledger.Transfer && t.Category != "" {
 		cat = t.Category
 	}
 	_, err = tx.ExecContext(ctx,
-		`INSERT INTO transactions (id, date, kind, description, category_id, idempotency_key, source, created_at)
+		`INSERT INTO transactions (id, date, kind, description, idempotency_key, source, created_at, updated_at)
 		 VALUES (?,?,?,?,?,?,?,?)`,
-		t.ID, t.Date.String(), string(t.Kind), t.Description, cat, key, source, createdAt.UTC().Format(time.RFC3339Nano))
+		t.ID, t.Date.String(), string(t.Kind), t.Description, key, source, createdAt.UTC().Format(time.RFC3339Nano), createdAt.UTC().Format(time.RFC3339Nano))
 	if isUnique(err) {
 		return fmt.Errorf("%w: transaction %s or key %q", ErrExists, t.ID, key)
 	}
@@ -259,15 +318,15 @@ func (s *Store) AddTransaction(ctx context.Context, t ledger.Transaction, key, s
 	}
 	for _, e := range t.Entries {
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO entries (transaction_id, account_id, amount, currency) VALUES (?,?,?,?)`,
-			t.ID, e.AccountID, e.Amount.Minor(), string(e.Amount.Currency())); err != nil {
+			`INSERT INTO entries (transaction_id, account_id, amount, currency, category_id) VALUES (?,?,?,?,?)`,
+			t.ID, e.AccountID, e.Amount.Minor(), string(e.Amount.Currency()), cat); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
 }
 
-const txCols = `id, date, kind, description, category_id, idempotency_key, source, voided_at, void_reason, created_at`
+const txCols = `id, date, kind, description, (SELECT e.category_id FROM entries e WHERE e.transaction_id=transactions.id ORDER BY e.id LIMIT 1), idempotency_key, source, voided_at, void_reason, created_at`
 
 func (s *Store) loadEntries(ctx context.Context, recs []Record) error {
 	idx := map[string]int{}
@@ -458,4 +517,140 @@ func (s *Store) IsEmpty(ctx context.Context) (bool, error) {
 		}
 	}
 	return true, nil
+}
+
+// Snapshot contains the portable ledger state. Authentication and request state
+// are deliberately absent; it is read in one SQL transaction.
+type Snapshot struct {
+	Revision int64
+	Baseline int64
+	Tables   map[string][]map[string]any
+}
+
+var snapshotTables = []string{"accounts", "categories", "import_batches", "transactions", "entries", "allowance_rules", "balance_assertions", "changes"}
+
+// Snapshot reads every stored field of the exportable tables consistently.
+func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return Snapshot{}, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	out := Snapshot{Tables: map[string][]map[string]any{}}
+	if err := tx.QueryRowContext(ctx, `SELECT revision,baseline FROM schema_meta`).Scan(&out.Revision, &out.Baseline); err != nil {
+		return Snapshot{}, err
+	}
+	for _, name := range snapshotTables {
+		rows, err := tx.QueryContext(ctx, "SELECT * FROM "+name+" ORDER BY rowid")
+		if err != nil {
+			return Snapshot{}, err
+		}
+		cols, err := rows.Columns()
+		if err != nil {
+			_ = rows.Close()
+			return Snapshot{}, err
+		}
+		out.Tables[name] = []map[string]any{}
+		for rows.Next() {
+			vs := make([]any, len(cols))
+			ps := make([]any, len(cols))
+			for i := range vs {
+				ps[i] = &vs[i]
+			}
+			if err := rows.Scan(ps...); err != nil {
+				_ = rows.Close()
+				return Snapshot{}, err
+			}
+			row := map[string]any{}
+			for i, col := range cols {
+				row[col] = vs[i]
+			}
+			out.Tables[name] = append(out.Tables[name], row)
+		}
+		err = rows.Err()
+		closeErr := rows.Close()
+		if err != nil || closeErr != nil {
+			return Snapshot{}, errors.Join(err, closeErr)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Snapshot{}, err
+	}
+	return out, nil
+}
+
+// RestoreSnapshot atomically restores a validated portable snapshot into an
+// empty ledger, preserving row identifiers, revisions and historical fields.
+func (s *Store) RestoreSnapshot(ctx context.Context, data Snapshot) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `PRAGMA defer_foreign_keys=ON`); err != nil {
+		return err
+	}
+	if data.Baseline < 1 || data.Revision < data.Baseline {
+		return errors.New("store: invalid snapshot revision or baseline")
+	}
+	maxRev := data.Revision
+	for _, name := range snapshotTables {
+		var count int
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM "+name).Scan(&count); err != nil {
+			return err
+		}
+		if count != 0 {
+			return errors.New("store: import needs an empty database")
+		}
+	}
+	for _, name := range snapshotTables {
+		rows, ok := data.Tables[name]
+		if !ok {
+			return fmt.Errorf("store: missing snapshot table %s", name)
+		}
+		// Obtain trusted column names from SQLite, never interpolate input keys.
+		schema, err := tx.QueryContext(ctx, "SELECT * FROM "+name+" LIMIT 0")
+		if err != nil {
+			return err
+		}
+		cols, err := schema.Columns()
+		_ = schema.Close()
+		if err != nil {
+			return err
+		}
+		allowed := map[string]bool{}
+		for _, col := range cols {
+			allowed[col] = true
+		}
+		for _, row := range rows {
+			for key := range row {
+				if !allowed[key] {
+					return fmt.Errorf("store: unknown %s field %s", name, key)
+				}
+			}
+			names := []string{}
+			args := []any{}
+			marks := []string{}
+			for _, col := range cols {
+				if val, ok := row[col]; ok {
+					names = append(names, col)
+					args = append(args, val)
+					marks = append(marks, "?")
+				}
+			}
+			if len(names) == 0 {
+				return fmt.Errorf("store: empty %s row", name)
+			}
+			if rev, ok := row["rev"].(int64); ok && rev > maxRev {
+				maxRev = rev
+			}
+			if _, err := tx.ExecContext(ctx, "INSERT INTO "+name+" ("+strings.Join(names, ",")+") VALUES ("+strings.Join(marks, ",")+")", args...); err != nil {
+				return fmt.Errorf("store: restore %s: %w", name, err)
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE schema_meta SET revision=?,baseline=?`, maxRev, data.Baseline); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
