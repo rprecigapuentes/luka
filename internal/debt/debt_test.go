@@ -454,3 +454,23 @@ func TestScheduleRejectsAggregateOverflow(t *testing.T) {
 		t.Fatalf("want an error naming fee, got %v", err)
 	}
 }
+
+// R20.13: only the french schedule kind is accepted in this phase.
+func TestScheduleKindsSupported(t *testing.T) {
+	r, _ := debt.ParseRate("1", debt.EM)
+	base := debt.Terms{Principal: 100000, Rate: r, Installments: 6, FirstDue: "2026-01-10", DueDay: 10, InsuranceKind: "none"}
+	for _, kind := range []string{"", "french"} {
+		tm := base
+		tm.ScheduleKind = kind
+		if _, err := debt.Schedule(tm); err != nil {
+			t.Errorf("kind %q: %v", kind, err)
+		}
+	}
+	for _, kind := range []string{"constant_principal", "bullet", "interest_only", "FRENCH"} {
+		tm := base
+		tm.ScheduleKind = kind
+		if _, err := debt.Schedule(tm); err == nil || !strings.Contains(err.Error(), "schedule_kind") {
+			t.Errorf("kind %q: want error naming schedule_kind, got %v", kind, err)
+		}
+	}
+}
