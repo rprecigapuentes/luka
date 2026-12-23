@@ -36,6 +36,7 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R19.3 | IF any statement fails THEN THE SYSTEM SHALL leave the database at version 4, unchanged | store: TestMigrate5RollsBack (int, failure injected per phase) | — |
 | R19.4 | IF `foreign_key_check` reports a row THEN THE SYSTEM SHALL abort before commit | store: TestMigrate5ForeignKeyAbort (int) | — |
 | R19.5 | THE SYSTEM SHALL have, for every foreign key of every new table, an unconditional index whose first column is the key column (checked with `pragma foreign_key_list`) | store: TestMigrate5ForeignKeysIndexed (int) | — |
+| R19.7 | THE SYSTEM SHALL declare primary keys, NOT NULL on required columns and `ON DELETE RESTRICT` on every foreign key of the new tables | store: TestMigrate5ConstraintsDeclared (int) | — |
 | R19.6 | WHEN a synthetic version-4 database is migrated THE SYSTEM SHALL give the same balances, totals and allowance weeks as before | store: TestMigrate5SameFigures (int) | — |
 
 ## R20. Rates and schedules (pure code, `internal/debt`)
@@ -46,8 +47,8 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R20.1b | IF a rate has more than 10 fractional digits, is negative, or has another convention THEN THE SYSTEM SHALL reject it | debt: TestParseRateRejects | — |
 | R20.2 | WHEN a rate is converted to the effective monthly rate THE SYSTEM SHALL match the reference vectors in `testdata/rates.json` to 12 decimals | debt: TestMonthlyRateVectors | — |
 | R20.3 | WHEN an `ea` rate is converted to `nmv` and back THE SYSTEM SHALL return the original to 10 decimals | debt: TestEANMVRoundTrip | — |
-| R20.4 | WHEN the rate is zero and the schedule is `french` or `constant_principal` THE SYSTEM SHALL produce equal principal installments with no interest | debt: TestZeroRateAmortizing | — |
-| R20.4b | WHEN the rate is zero and the schedule is `interest_only` or `bullet` THE SYSTEM SHALL produce zero interest and all principal on the last installment | debt: TestZeroRateInterestOnlyBullet | — |
+| R20.4 | WHEN the rate is zero and the schedule is `french` or `constant_principal` THE SYSTEM SHALL produce no interest and principal installments equal except that the last takes the rounding residual | debt: TestZeroRateAmortizing (vector: principal 100 minor units over 3 installments gives 33, 33, 34) | — |
+| R20.4b | IF the rate is zero and the schedule is `interest_only` or `bullet` THEN THE SYSTEM SHALL reject with `invalid_argument` naming `schedule_kind` and a hint to use `french` | debt: TestZeroRateInterestOnlyBulletRejected | — |
 | R20.5 | WHEN a French schedule is generated THE SYSTEM SHALL match the reference schedules in `testdata/french.json` in every installment | debt: TestFrenchVectors | — |
 | R20.6 | WHEN a constant-principal schedule is generated THE SYSTEM SHALL match `testdata/constant_principal.json` | debt: TestConstantPrincipalVectors | — |
 | R20.7 | THE SYSTEM SHALL end every schedule with a balance of exactly zero by putting the rounding residual on the last installment | debt: TestScheduleEndsAtZero | — |
@@ -59,7 +60,7 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R20.10b | IF installments are below 1 or above 600 THEN THE SYSTEM SHALL reject naming `installments` | debt: TestInstallmentsValidation | — |
 | R20.10c | IF a rate exceeds 500 percent THEN THE SYSTEM SHALL reject naming `rate` | debt: TestRateCeiling | — |
 | R20.11 | WHEN `interest_only` is chosen THE SYSTEM SHALL charge interest every period and the principal on the last installment | debt: TestInterestOnly | — |
-| R20.12 | WHEN `bullet` is chosen THE SYSTEM SHALL charge interest and principal on the last installment only | debt: TestBullet | — |
+| R20.12 | WHEN `bullet` is chosen THE SYSTEM SHALL accrue simple interest on the balance each period, without capitalizing it, and charge all of it plus the principal on the last installment only | debt: TestBullet | — |
 
 ## R21. Debts, payments and prepayments
 
@@ -67,7 +68,8 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 |---|---|---|---|
 | R21.1 | WHEN `record_debt` is called with valid terms THE SYSTEM SHALL store the debt | service: TestRecordDebtStores (int) | — |
 | R21.1b | WHEN a debt is recorded THE SYSTEM SHALL return its schedule summary | service: TestRecordDebtReturnsSummary (int) | — |
-| R21.2 | WHEN `record_debt` is called twice with the same key and input THE SYSTEM SHALL store one debt and return the first response | service: TestRecordDebtIdempotent (int) | — |
+| R21.2 | WHEN `record_debt` is called twice with the same key and input THE SYSTEM SHALL store one debt | service: TestRecordDebtStoresOnce (int) | — |
+| R21.2b | WHEN `record_debt` is replayed with its key THE SYSTEM SHALL return the first response | service: TestRecordDebtReplayResponse (int) | — |
 | R21.3 | IF the key was used with different input THEN THE SYSTEM SHALL answer `conflict` | service: TestRecordDebtKeyConflict (int) | — |
 | R21.3b | WHEN two calls with one new key run concurrently THE SYSTEM SHALL store one debt | service: TestRecordDebtConcurrentKey (int) | — |
 | R21.4 | WHEN a debt is attached to an account THE SYSTEM SHALL require the account kind `loan` or `credit_card` | service: TestDebtAccountKind (int) | — |
@@ -87,7 +89,8 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R21.13d | WHEN voiding reopens principal on a closed debt THE SYSTEM SHALL clear `closed_on` | service: TestVoidReopensDebt (int) | — |
 | R21.9b | WHEN a prepayment follows paid installments THE SYSTEM SHALL keep those installments paid and regenerate only the unpaid tail from the remaining balance (vector: principal 1,000, ten installments of 100, two paid, prepayment of 100 with `reduce_term` leaves 2 paid and 7 remaining) | debt: TestPrepaymentRebasesSchedule | — |
 | R21.14 | THE SYSTEM SHALL count an installment as paid when the cumulative principal paid reaches the cumulative scheduled principal through it, for `french` and `constant_principal` | debt: TestInstallmentsPaidByPrincipal | — |
-| R21.14b | THE SYSTEM SHALL count an installment as paid for `interest_only` and `bullet` when the cumulative interest paid reaches the cumulative scheduled interest through it, and the last one when the principal is also paid | debt: TestInstallmentsPaidInterestOnly | — |
+| R21.14b | THE SYSTEM SHALL count an installment before the last as paid for `interest_only` and `bullet` when the cumulative interest paid reaches the cumulative scheduled interest through it | debt: TestInstallmentsPaidInterestOnly | — |
+| R21.14e | THE SYSTEM SHALL count the last installment of `interest_only` and `bullet` as paid only when its interest is covered and the remaining principal is zero (vector: all interest paid and no principal leaves the last unpaid) | debt: TestFinalBalloonGate | — |
 | R21.14c | WHEN two partial payments together cover one installment THE SYSTEM SHALL count one installment paid | debt: TestPartialPaymentsOneInstallment | — |
 | R21.14d | THE SYSTEM SHALL derive next due date and installment amount from the first unpaid installment | debt: TestNextDue | — |
 | R21.15 | WHEN payments have been recorded THE SYSTEM SHALL report interest paid to date and interest still to pay per debt | service: TestInterestPaidAndToPay (int) | — |
@@ -95,7 +98,14 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R21.16 | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL record one event and return the first response | service: TestPaymentIdempotent (int) | — |
 | R21.16b | IF the key was used with different input THEN THE SYSTEM SHALL answer `conflict` | service: TestPaymentKeyConflict (int) | — |
 | R21.16c | WHEN two payments with one new key run concurrently THE SYSTEM SHALL record one event | service: TestPaymentConcurrentKey (int) | — |
-| R21.17 | WHEN `void_record` voids a debt that has no non-voided events THE SYSTEM SHALL set its `voided_at` and exclude it from summaries | service: TestVoidDebtWithoutEvents (int) | — |
+| R21.17 | WHEN `void_record` voids a debt that has no non-voided events THE SYSTEM SHALL set its `voided_at`, `void_reason` and `voided_source` | service: TestVoidDebtTombstone (int) | — |
+| R21.17d | WHEN a debt is voided THE SYSTEM SHALL exclude it from summaries and simulations | service: TestVoidedDebtExcluded (int) | — |
+| R21.17e | WHEN an event is voided THE SYSTEM SHALL store its `void_reason` and `voided_source` | service: TestVoidEventStoresReason (int) | — |
+| R21.17f | IF `void_record` is called with a key used for different input THEN THE SYSTEM SHALL answer `conflict` | service: TestVoidRecordKeyConflict (int) | — |
+| R21.19 | IF `record_debt_payment` targets a voided debt with a new key THEN THE SYSTEM SHALL reject with `precondition_failed` before writing anything | service: TestPaymentOnVoidedDebtRejected (int) | — |
+| R21.19b | WHEN `record_debt_payment` is replayed with a key stored before its debt was voided THE SYSTEM SHALL return the stored response | service: TestReplayAfterDebtVoided (int) | — |
+| R21.20 | WHERE a prepayment is on an `interest_only` or `bullet` debt THE SYSTEM SHALL reduce the principal, recompute interest on the lower balance and reject an `effect` with `invalid_argument` | debt: TestPrepaymentInterestOnlyBullet | — |
+| R21.20b | WHERE a prepayment is on a `constant_principal` debt THE SYSTEM SHALL under `reduce_term` keep the principal per installment and under `reduce_installment` recompute it over the remaining count | debt: TestPrepaymentConstantPrincipal | — |
 | R21.17b | IF the debt has non-voided events THEN THE SYSTEM SHALL reject voiding it with `precondition_failed` | service: TestVoidDebtWithEventsRejected (int) | — |
 | R21.17c | WHEN `void_record` is replayed with its key THE SYSTEM SHALL return the first response | service: TestVoidRecordIdempotent (int) | — |
 | R21.18 | IF `void_transaction` is called on the purchase of an active card plan THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to void the plan first | service: TestVoidPlanPurchaseRejected (int) | — |
@@ -106,9 +116,11 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | ID | Criterion | Test | Result |
 |---|---|---|---|
 | R22.1 | WHEN `record_debt` has kind `card_plan` THE SYSTEM SHALL require a `purchase_transaction_id` of an existing, non-voided expense on a `credit_card` account | service: TestCardPlanRequiresPurchase (int) | — |
+| R22.1b | IF the plan's account differs from the purchase's account THEN THE SYSTEM SHALL reject with `invalid_argument` naming `account` | service: TestCardPlanAccountMustMatchPurchase | — |
+| R22.1c | THE SYSTEM SHALL take the plan's currency from the purchase | service: TestCardPlanCurrencyFromPurchase (int) | — |
 | R22.2 | WHEN a card plan is created THE SYSTEM SHALL take the principal from the purchase amount unless a smaller financed amount is given | service: TestCardPlanPrincipal (int) | — |
 | R22.3 | WHEN two plans exist on one card THE SYSTEM SHALL track each with its own rate, count and remaining installments | service: TestTwoPlansOneCard (int) | — |
-| R22.4 | WHEN a plan has rate zero THE SYSTEM SHALL schedule equal installments | service: TestCardPlanZeroRate (int) | — |
+| R22.4 | WHEN a plan has rate zero THE SYSTEM SHALL schedule installments equal except for the residual on the last | service: TestCardPlanZeroRate (int) | — |
 | R22.5 | WHEN `record_debt` has kind `informal` THE SYSTEM SHALL require a counterparty name and a `direction` of `i_owe` or `owed_to_me` | service: TestInformalDebt (int) | — |
 | R22.5b | IF an informal debt names an account THEN THE SYSTEM SHALL reject with `invalid_argument` | service: TestInformalRejectsAccount | — |
 | R22.6 | WHEN an informal debt receives a payment THE SYSTEM SHALL record a `settlement` event and create no ledger transaction | service: TestInformalSettlementNoLedger (int) | — |
@@ -122,6 +134,7 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R23.1 | WHEN `debts_summary` is called THE SYSTEM SHALL return per currency the total owed, principal, interest to pay and the owed-to-me total | service: TestDebtsSummaryTotals (int) | — |
 | R23.2 | THE SYSTEM SHALL return for each debt its remaining principal, next due date and amount, installments paid and remaining, and projected payoff date | service: TestDebtsSummaryPerDebt (int) | — |
 | R23.3 | WHEN `simulate_payoff` is called with an extra monthly amount THE SYSTEM SHALL return the new payoff date and total interest, and the interest saved against the current plan | service: TestSimulatePayoffExtra (int) | — |
+| R23.3b | IF the selected debts have different currencies THEN `simulate_payoff` SHALL reject with `invalid_argument` naming `debt_ids` | service: TestSimulateMixedCurrenciesRejected | — |
 | R23.4 | WHEN `simulate_payoff` is called with a one-time prepayment and an effect THE SYSTEM SHALL return the same figures for it | service: TestSimulatePayoffPrepayment (int) | — |
 | R23.5 | WHEN `simulate_payoff` runs THE SYSTEM SHALL write nothing | service: TestSimulateWritesNothing (int) | — |
 | R23.6 | WHEN several debts are simulated together with a monthly budget THE SYSTEM SHALL support the strategies `avalanche` (highest rate first) and `snowball` (smallest balance first) | debt: TestPayoffStrategies | — |
@@ -138,12 +151,14 @@ Out: investments (next spec), bank connections, the REST API for debts (follows 
 | R24.4b | WHILE write tools are disabled THE SYSTEM SHALL reject a direct call to them | mcpserver: TestReadOnlyRejectsDebtCalls | — |
 | R24.5 | THE SYSTEM SHALL keep each tool description under 600 characters | tools: TestDebtDescriptionLength | — |
 | R24.5b | THE SYSTEM SHALL declare an input schema and an `outputSchema` for every tool | tools: TestSchemasAllTools | — |
-| R24.5c | THE SYSTEM SHALL return `structuredContent` that validates against the tool's `outputSchema`, and the same JSON as text | mcpserver: TestStructuredContentAllTools | — |
+| R24.5c | THE SYSTEM SHALL return `structuredContent` that validates against the tool's `outputSchema` | mcpserver: TestStructuredContentValidates | — |
+| R24.5d | THE SYSTEM SHALL return the same JSON as a text block | mcpserver: TestTextBlockMatches | — |
 | R24.6 | WHEN a tool fails THE SYSTEM SHALL return `isError` with `code`, `field` and `hint` | mcpserver: TestToolErrorShape | — |
 | R24.7 | WHEN a list in these tools exceeds 100 rows THE SYSTEM SHALL cut it and return `remaining` and a hint | tools: TestDebtTruncation (int) | — |
 | R24.7b | WHEN a list is cut THE SYSTEM SHALL compute its totals over the whole filter | tools: TestTruncationTotalsFullFilter (int) | — |
 | R24.7c | THE SYSTEM SHALL omit notes in `concise` output, the default | tools: TestConciseOmitsNotes (int) | — |
 | R24.8 | THE SYSTEM SHALL keep the whole tool list within 30 tools | tools: TestToolCountBudget30 | — |
+| R24.11 | IF a name exceeds 200 or a note 2,000 characters THEN THE SYSTEM SHALL reject with `too_large` | service: TestDebtFieldLimits | — |
 | R24.9 | THE SYSTEM SHALL record `source` on every debt, event and counterparty row it writes | service: TestDebtWritesRecordSource (int) | — |
 | R24.10 | WHEN `void_record` or `record_debt_payment` or `record_debt` fails after partly writing THE SYSTEM SHALL roll back every row | service: TestDebtWritesAtomic (int) | — |
 

@@ -11,7 +11,7 @@ defaults and row caps.
 ## Decision
 Keep every current tool name and input. Add annotations, `outputSchema` with `structuredContent`,
 `response_format` (`concise` default), row caps with full-set totals and a truncation notice, and
-actionable `isError` results. Add about eight task-oriented tools (stay at 20 or fewer). Bulk and
+actionable `isError` results. Add about eight task-oriented tools (stay at 20 or fewer; amended 2026-12-23 to 30 for the debts and investments tools, specs/debts R24.8). Bulk and
 import writes use preview then commit with a single-use token that expires in minutes; single writes
 stay one call because a void undoes them. Add one guide resource and two prompts as optional extras.
 
