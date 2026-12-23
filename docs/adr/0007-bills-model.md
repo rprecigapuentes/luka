@@ -1,6 +1,6 @@
 # 0007. Recurring obligations and bills
 
-Status: proposed (2026-12-23)
+Status: accepted with the bills spec (2026-12-23)
 
 ## Context
 The owner wants to stop paying late fees. The database knows payments after they happen but not what falls due: subscriptions, rent, utilities, phone, insurance and one-off invoices. Debts (ADR 0005) already know their installment dates and must appear in the same list.

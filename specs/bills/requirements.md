@@ -1,6 +1,6 @@
 ---
 feature: bills
-spec_status: draft
+spec_status: approved
 card_exception: personal repository; no company card or kanban id
 format_exception: this repository's established spec format (front matter above, no company nine-field header)
 harness: null
@@ -125,7 +125,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R29.7 | WHEN a call is replayed with its key THE SYSTEM SHALL return the first response and write nothing | service: TestMarkPaidReplay (int) | — |
 | R29.7b | IF the key was used for different input THEN THE SYSTEM SHALL answer `idempotency_conflict` | service: TestMarkPaidKeyConflict (int) | — |
 | R29.7c | WHEN two calls with one new key run concurrently THE SYSTEM SHALL record one payment | service: TestMarkPaidConcurrentKey (int) | — |
-| R29.8 | WHEN `void_obligation_payment` voids a payment that created its expense THE SYSTEM SHALL void the payment and that expense atomically | service: TestVoidPaymentVoidsCreatedExpense (int) | — |
+| R29.8 | WHEN `void_obligation_payment` voids a payment that created its transaction (expense or income) THE SYSTEM SHALL void the payment and that transaction atomically | service: TestVoidPaymentVoidsCreatedExpense (int) | — |
 | R29.8b | WHEN it voids a payment that linked an existing transaction THE SYSTEM SHALL leave that transaction untouched | service: TestVoidPaymentKeepsLinkedTransaction (int) | — |
 | R29.8c | WHEN a payment is voided THE SYSTEM SHALL return its occurrence to pending or overdue and allow marking it again | service: TestVoidPaymentReopens (int) | — |
 | R29.8d | IF the payment is already voided and a new key is used THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestVoidPaymentTwice | — |
@@ -154,6 +154,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.1c | THE SYSTEM SHALL return the occurrences due today under `due_today` | service: TestDueTodaySection (int) | — |
 | R30.1d | WHEN `days` is 0 THE SYSTEM SHALL return only `overdue` and `due_today` | service: TestUpcomingDaysZero (int) | — |
 | R30.1e | IF `days` is negative or above 366 THEN THE SYSTEM SHALL reject with `invalid_argument` naming `days` | service: TestUpcomingDaysRange | — |
+| R30.1g | IF `overdue_days` of `pending_confirmations` is outside 0–366 THEN THE SYSTEM SHALL reject with `invalid_argument` naming `overdue_days` | service: TestPendingOverdueDaysRange | — |
 | R30.1f | IF `overdue_days` is below 0 or above 366 THEN THE SYSTEM SHALL reject with `invalid_argument` naming `overdue_days` | service: TestOverdueDaysRange | — |
 | R30.2 | THE SYSTEM SHALL return for each item the obligation id, name, payee, due date, expected amount, amount kind, currency, `auto_debit`, `late_fee`, `days_overdue`, `source` and `item_id` | service: TestUpcomingItemFields (int) | — |
 | R30.2b | THE SYSTEM SHALL exclude paid and skipped occurrences from `upcoming_payments` | service: TestUpcomingExcludesSettled (int) | — |
