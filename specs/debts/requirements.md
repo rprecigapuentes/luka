@@ -136,7 +136,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R22.2 | WHEN a card plan is created THE SYSTEM SHALL take the principal from the purchase amount unless a smaller financed amount is given | service: TestCardPlanPrincipal (int) | — |
 | R22.2b | IF a financed amount exceeds the purchase amount THEN THE SYSTEM SHALL reject with `invalid_argument` naming `principal` | service: TestCardPlanPrincipalCeiling (int) | — |
 | R22.2c | IF the principals of the non-voided plans on one purchase would exceed its amount THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestPlansOnOnePurchaseCeiling (int) | — |
-| R22.2d | IF a batch void (data-api R16.9) contains a transaction that is the purchase of a non-voided card plan THEN THE SYSTEM SHALL reject the whole batch with `precondition_failed` and void nothing | service: TestVoidBatchRejectsActiveCardPlanPurchase (int) | — |
+| R22.2d | IF a batch void (data-api R16.9) contains a transaction that is the purchase of a non-voided card plan THEN THE SYSTEM SHALL reject the whole batch with `precondition_failed` and void nothing | service: TestVoidBatchRejectsActiveCardPlanPurchase (int); implemented and recorded in data-api D-T8, outside the debts final gate | — |
 | R22.3 | WHEN two plans exist on one card THE SYSTEM SHALL track each with its own rate, count and remaining installments | service: TestTwoPlansOneCard (int) | — |
 | R22.4 | WHEN a plan has rate zero THE SYSTEM SHALL schedule installments equal except for the residual on the last | service: TestCardPlanZeroRate (int) | — |
 | R22.5 | WHEN `record_debt` has kind `informal` THE SYSTEM SHALL require a counterparty name and a `direction` of `i_owe` or `owed_to_me` | service: TestInformalDebt (int) | — |
@@ -170,7 +170,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R23.6d | WHEN cash remains after every debt is cleared THE SYSTEM SHALL report it as `unused_cash` | debt: TestUnusedCashReported | — |
 | R23.6e | IF both `budget` and `extra_monthly` are given THEN THE SYSTEM SHALL reject with `invalid_argument` naming `extra_monthly` | service: TestBudgetExtraExclusive | — |
 | R23.6g | WHEN `strategy` is omitted THE SYSTEM SHALL use `avalanche` | debt: TestStrategyDefaultsToAvalanche | — |
-| R23.6f | WHEN a debt has partial-payment credit THE SYSTEM SHALL start the simulation with the first scheduled principal reduced by that credit and cap every scheduled principal at the remaining principal, conserving principal (vector: zero-rate 100, two installments of 50, existing payment 25, budget 50) | debt: TestSimulatePartialPaymentCredit | — |
+| R23.6f | WHEN a debt has partial-payment credit THE SYSTEM SHALL start the simulation with the first scheduled principal reduced by that credit and cap every scheduled principal at the remaining principal, conserving principal and give the cash left after the scheduled payments to the surplus allocation (vector: zero-rate 100, two installments of 50, existing payment 25, budget 50: month 1 pays 25 scheduled plus 25 surplus, month 2 pays 25 with 25 unused cash) | debt: TestSimulatePartialPaymentCredit | — |
 | R23.7 | IF a simulation would exceed 600 months THEN THE SYSTEM SHALL stop and say the debt is not paid off within that horizon | debt: TestSimulationHorizon | — |
 
 ## R24. MCP tools
