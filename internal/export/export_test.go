@@ -622,3 +622,15 @@ func TestExportExcludesSecrets(t *testing.T) {
 		}
 	}
 }
+
+// R12.8c: a required date that is empty is rejected, not stored.
+func TestImportRejectsEmptyRequiredDate(t *testing.T) {
+	row := map[string]any{"id": "a", "opening_date": ""}
+	if err := validateFormats("accounts", row); err == nil {
+		t.Fatal("empty opening_date accepted")
+	}
+	row = map[string]any{"id": "a", "ends_on": ""}
+	if err := validateFormats("allowance_rules", row); err != nil {
+		t.Fatalf("empty optional ends_on rejected: %v", err)
+	}
+}
