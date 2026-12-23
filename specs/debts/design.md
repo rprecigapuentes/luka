@@ -1,6 +1,6 @@
 ---
 feature: debts
-spec_status: draft
+spec_status: approved
 harness: null
 ---
 
@@ -16,7 +16,7 @@ Requirements: [requirements.md](requirements.md). ADR: [0005](../../docs/adr/000
 | `internal/debt` | pure: rate conversion, schedules, state by replay |
 | `internal/service` | debt use cases: compose the pure code with the store and the ledger; idempotency; ledger transactions for payments; `void_record` |
 | `internal/store` | migration 0005 and the debt tables; snapshot support for export format 3 |
-| `internal/tools`, `internal/mcpserver` | five tools and the registry foundation |
+| `internal/tools`, `internal/mcpserver` | four tools and the registry foundation |
 | `internal/export` | format 3 |
 
 ## Rates and schedules
@@ -70,8 +70,8 @@ As in 0004 (`accounts` is rebuilt to widen its kind check, R19.9): `foreign_keys
 | Spoofing | tools reached without scope | same bearer and scope middleware as `/mcp` | planned tests R24.4, R24.4b |
 | Tampering | rewriting a payment history | events are append-only; only the latest event can be voided and its linked ledger rows only through `void_record` | planned tests R21.13, R21.13b, R21.13c |
 | Repudiation | who recorded a payment | `source` stored on every row, independent of the data-api change log | planned test R24.9 |
-| Information disclosure | notes and counterparty names | `concise` omits notes; logs omit free text | planned test R24.7c |
-| Denial of service | huge schedules | installments ≤ 600, horizon 600, rows ≤ 100, text limits | planned tests R20.10b, R23.7, R24.7 |
+| Information disclosure | notes and counterparty names | `concise` omits notes (R24.7c); logs omit names and notes (R24.7e) | planned tests R24.7c, R24.7e |
+| Denial of service | huge schedules | installments ≤ 600, horizon 600, rows ≤ 100, text limits | planned tests R20.10b, R20.15b, R24.7 |
 | Elevation | read token calling writes | registry filter and call-time check | planned tests R24.4, R24.4b |
 | Prompt injection | notes or names containing instructions | free text returned as data; no tool executes it | partly verified: client behavior unverified |
 

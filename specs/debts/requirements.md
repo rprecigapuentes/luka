@@ -1,6 +1,6 @@
 ---
 feature: debts
-spec_status: draft
+spec_status: approved
 card_exception: personal repository; no company card or kanban id
 format_exception: this repository's established spec format (front matter above, no company nine-field header)
 harness: null
@@ -185,6 +185,7 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 | R24.7b | WHEN a list is cut THE SYSTEM SHALL compute its totals over the whole filter | tools: TestTruncationTotalsFullFilter (int) | — |
 | R24.7d | WHEN `response_format` is `detailed` THE SYSTEM SHALL include notes and events | tools: TestDebtDetailedFormat (int) | — |
 | R24.7c | THE SYSTEM SHALL omit notes in `concise` output, the default | tools: TestConciseOmitsNotes (int) | — |
+| R24.7e | THE SYSTEM SHALL NOT write counterparty names or notes of debts to logs | tools: TestDebtLogsOmitFreeText (int) | — |
 | R24.8 | THE SYSTEM SHALL keep the whole tool list within 30 tools | tools: TestToolCountBudget30 | — |
 | R24.11 | IF a name exceeds 200 or a note 2,000 characters THEN THE SYSTEM SHALL reject with `too_large` | service: TestDebtFieldLimits | — |
 | R24.9 | THE SYSTEM SHALL record `source` on every debt, event and counterparty row it writes | service: TestDebtWritesRecordSource (int) | — |

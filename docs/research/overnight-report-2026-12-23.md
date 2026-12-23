@@ -40,3 +40,7 @@ See the lists at the end of `specs/data-api/requirements.md` (merge `record_*` t
 - Implementers: codex (gpt-6.1-sol) did D-T2 and most audits; agy/Claude was exhausted from the first call.
 - Skills used or consulted: anthropic-skills deep-research was not invoked as a skill (research ran as four parallel sonnet subagents with official sources only); no skills were installed.
 - Money in tests uses synthetic data only; `TestNetWorth` was not touched.
+
+## Update 2026-12-23 evening
+
+Debts spec approved: spec-mode auditor PASS in round 15 (0 blockers, 0 majors, 3 minors; two fixed, atomic-criterion splitting left). Scope cut to french loans, card plans, informal debts as transfers to shared receivable/payable accounts, and queries; prepayments, constant_principal and simulate_payoff are deferred to DB-T8 (`specs/debts/deferred.md`).
