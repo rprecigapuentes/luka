@@ -1,6 +1,6 @@
 # 0006. Investment model
 
-Status: accepted with the debts-investments spec (auditor PASS pending); evidence: benchmark section 5.2.
+Status: proposed (investments spec follows the debts spec); evidence: benchmark section 5.2.
 
 ## Context
 The owner wants every investment tracked: crypto, stocks and ETFs, bonds, CDTs, savings and funds,

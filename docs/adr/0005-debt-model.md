@@ -1,6 +1,6 @@
 # 0005. Debt model
 
-Status: accepted with the debts-investments spec (auditor PASS pending); evidence: benchmark section 5.1.
+Status: accepted with the debts spec (auditor PASS pending); evidence: benchmark section 5.1.
 
 ## Context
 The database has no field for a debt's rate, principal, interest or remaining installments. Loans
