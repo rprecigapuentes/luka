@@ -1,6 +1,6 @@
 # 0002. Revision counter and change log
 
-Status: proposed.
+Status: accepted with the data-api spec (auditor PASS 2026-12-23); owner questions open.
 
 ## Context
 There is no way to ask what changed. YNAB's `server_knowledge` and Plaid's sync cursor give clients
@@ -11,7 +11,7 @@ an audit trail and undo for agent writes (Wealthfolio keeps an MCP audit log).
 A single-row `schema_meta`-style counter `revision`, incremented in the same SQL transaction as each
 write. Every mutable row carries `rev` (the revision of its last change). An append-only `changes`
 table records revision, entity, entity id, action, source, actor scope and a JSON before/after.
-`changed_since=<revision>` returns what changed. Nothing is deleted, so "removed" means voided or
+`since=<revision>` on `/changes` returns what changed. Nothing is deleted, so "removed" means voided or
 archived.
 
 ## Alternatives

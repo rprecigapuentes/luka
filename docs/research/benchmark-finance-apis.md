@@ -198,17 +198,16 @@ Everything below is a decision for the spec in `specs/data-api/` (next PR); the 
 
 ### HTTP API ([ADR 0003](../adr/0003-http-api.md))
 
-Add a REST/JSON API under `/v1` in `luka serve`, next to `/mcp`, behind the **same OAuth tokens and
-scopes**, built on the same service layer so the two cannot drift.
+Add a REST/JSON API under `/v1` in `luka serve`, next to `/mcp`, with its own **personal access tokens** (OAuth tokens for `/mcp` keep their audience), built on the same service layer so the two cannot drift.
 
 | Adopt | From | Why |
 |---|---|---|
 | Resource-oriented endpoints for accounts, categories, transactions, balances, allowance | Every REST competitor | The web app, scripts and the owner's own tooling need it; the benchmark shows no serious app lacks one |
-| Opaque cursor pagination plus `changed_since=<revision>` returning created, updated and `removed` (voided) ids | Plaid, YNAB | Exact, clock-free sync |
+| Opaque cursor pagination plus `since=<revision>` on `/changes` returning created, updated and `removed` (voided) ids | Plaid, YNAB | Exact, clock-free sync |
 | `Idempotency-Key` header and `external_id` on writes | YNAB, Actual | Safe retries and safe re-imports |
 | Problem-style error body with a stable `code`, the offending `field`, a human `detail` and a `hint` | Plaid, RFC 9457 | Callers (and agents) branch on `code`, never on prose |
 | Money as `{amount:"35000.00", currency:"COP"}` strings, **entry amounts signed from the account's point of view** (money in is positive, a debt is negative), documented once | UK OB, Luka today | Avoids the sign confusion every other API suffers from |
-| OpenAPI 3.1 document generated from the registry | Architecture doc | Contract tests |
+| OpenAPI 3.1 document, hand-written, embedded and drift-tested | Architecture doc | Contract tests |
 | Versioning by path, additive changes only inside `/v1` | YNAB | Simple |
 
 ### MCP ([ADR 0004](../adr/0004-mcp-tool-design.md))
@@ -234,7 +233,7 @@ scopes**, built on the same service layer so the two cannot drift.
 | GnuCash rational numbers; floats; YNAB thousandths | Integer minor units already exact; thousandths add nothing for COP, USD, EUR |
 | Plaid, Teller or Belvo integration now | Paid services and no accounts allowed; Colombian coverage unverified; the import path stays source-agnostic |
 | Colombian open-finance client | No published API standard yet (see 2.1) |
-| Webhooks, GraphQL, WebSockets | One owner who pulls; REST plus `changed_since` is enough |
+| Webhooks, GraphQL, WebSockets | One owner who pulls; REST plus `since` (change stream) is enough |
 | Envelope budgeting replacing the weekly allowance | The owner relies on the allowance; envelopes may arrive later as an addition |
 | Broker connectors (Alpaca, IBKR, Sharesight) | Trading and keys are out of scope; manual or file import of activities in the investments phase |
 | Compact token encodings such as TOON (Lunch Money MCP) | Client and model support unverified; JSON with `concise` mode first |
