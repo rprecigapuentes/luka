@@ -76,7 +76,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.2b | WHEN `record_debt` is replayed with its key THE SYSTEM SHALL return the first response | service: TestRecordDebtReplayResponse (int) | — |
 | R21.3 | IF the key was used with different input THEN THE SYSTEM SHALL answer `idempotency_conflict` | service: TestRecordDebtKeyConflict (int) | — |
 | R21.3b | WHEN two calls with one new key run concurrently THE SYSTEM SHALL store one debt | service: TestRecordDebtConcurrentKey (int) | — |
-| R21.4 | WHEN a debt is attached to an account THE SYSTEM SHALL require the account kind `loan` or `credit_card` | service: TestDebtAccountKind (int) | — |
+| R21.4 | WHEN a `loan` or `card_plan` debt is attached to an account THE SYSTEM SHALL require the account kind `loan` or `credit_card` | service: TestDebtAccountKind (int) | — |
 | R21.4b | WHEN a debt is attached to an account THE SYSTEM SHALL require the debt currency to equal the account currency | service: TestDebtAccountCurrency (int) | — |
 | R21.5 | WHEN `record_debt_payment` is called with principal, interest, insurance and fees THE SYSTEM SHALL store one `payment` event with the four amounts and its `source` | service: TestPaymentEventStored (int) | — |
 | R21.6 | WHEN a payment names a paying account and has principal THE SYSTEM SHALL record the principal as a transfer from it to the debt's account | service: TestPaymentCreatesTransfer (int) | — |
@@ -91,7 +91,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 
 | R21.12 | WHEN a payment leaves principal zero THE SYSTEM SHALL close the debt with the date | service: TestDebtClosedAtZero (int) | — |
 | R21.13 | WHEN `void_record` voids a debt event THE SYSTEM SHALL void the event and its linked transfer and expense atomically | service: TestVoidDebtEventVoidsLinkedRows (int) | — |
-| R21.13b | IF `void_transaction` is called on a transaction linked to a debt event THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to use `void_record` | service: TestVoidLinkedTransactionRejected (int) | — |
+| R21.13b | IF `void_transaction` is called on a transaction linked to a debt event, or on the origination transaction of an informal debt, THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to use `void_record` | service: TestVoidLinkedTransactionRejected (int) | — |
 | R21.13c | IF the event is not the latest non-voided event of its debt THEN THE SYSTEM SHALL reject voiding with `precondition_failed` | service: TestVoidOnlyLatestDebtEvent (int) | — |
 | R21.13d | WHEN voiding reopens principal on a closed debt THE SYSTEM SHALL clear `closed_on` | service: TestVoidReopensDebt (int) | — |
 | R21.9e | WHEN a prepayment is too small to change the rounded count or amount THE SYSTEM SHALL keep them and place the whole benefit in the last installment (vectors: zero-rate 100000 over ten with prepayment 1 `reduce_term`; French 1% monthly 100000 over ten with prepayment 1 `reduce_installment`) | debt: TestPrepaymentRoundingBoundary | — |
@@ -105,7 +105,8 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.21c | THE SYSTEM SHALL replay events ordered by `(on_date, seq)` | debt: TestReplayOrder | — |
 | R21.21d | THE SYSTEM SHALL treat the non-voided event with the highest `seq` as the latest | service: TestLatestEventBySeq (int) | — |
 | R21.21b | WHEN a payment and a prepayment share a date THE SYSTEM SHALL give the same state on every replay | debt: TestSameDayReplayDeterministic | — |
-| R21.22 | IF `record_debt_payment` targets an informal debt THEN THE SYSTEM SHALL accept only a `settlement` with principal above zero, no paying account, no costs and no prepayment, and reject others with `invalid_argument` | service: TestInformalPaymentRules | — |
+| R21.22 | IF `record_debt_payment` targets an informal debt THEN THE SYSTEM SHALL accept only a `settlement` with principal above zero, a paying or receiving `account`, no costs and no prepayment, and reject others with `invalid_argument` naming the field | service: TestInformalPaymentRules | — |
+| R21.22b | IF the `account` of an informal settlement is of kind `loan` or `credit_card`, or its currency differs from the debt's, THEN THE SYSTEM SHALL reject with `invalid_argument` naming `account` | service: TestInformalSettlementAccountRules | — |
 | R21.23 | IF all four amounts of a payment are zero THEN THE SYSTEM SHALL reject with `invalid_argument` | service: TestZeroPaymentRejected | — |
 | R21.15 | WHEN payments have been recorded THE SYSTEM SHALL report interest paid to date and interest still to pay per debt | service: TestInterestPaidAndToPay (int) | — |
 | R21.16 | WHEN `record_debt_payment` is called twice with the same key and input THE SYSTEM SHALL record one event | service: TestPaymentIdempotent (int) | — |
@@ -113,6 +114,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R21.16b | IF the key was used with different input THEN THE SYSTEM SHALL answer `idempotency_conflict` | service: TestPaymentKeyConflict (int) | — |
 | R21.16c | WHEN two payments with one new key run concurrently THE SYSTEM SHALL record one event | service: TestPaymentConcurrentKey (int) | — |
 | R21.17 | WHEN `void_record` voids a debt that has no non-voided events THE SYSTEM SHALL set its `voided_at`, `void_reason` and `voided_source` | service: TestVoidDebtTombstone (int) | — |
+| R21.17h | WHEN `void_record` voids an informal debt that has no non-voided events THE SYSTEM SHALL void its origination transaction in the same SQL transaction | service: TestVoidInformalDebtVoidsOrigination (int) | — |
 | R21.17g | IF `void_record` targets an already voided debt or event THEN THE SYSTEM SHALL reject with `precondition_failed` and keep its reason | service: TestVoidAlreadyVoidedRejected (int) | — |
 
 | R21.17d | WHEN a debt is voided THE SYSTEM SHALL exclude it from summaries and simulations | service: TestVoidedDebtExcluded (int) | — |
@@ -139,11 +141,15 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 | R22.2d | IF a batch void (data-api R16.9) contains a transaction that is the purchase of a non-voided card plan THEN THE SYSTEM SHALL reject the whole batch with `precondition_failed` and void nothing | service: TestVoidBatchRejectsActiveCardPlanPurchase (int); implemented and recorded in data-api D-T8, outside the debts final gate | — |
 | R22.3 | WHEN two plans exist on one card THE SYSTEM SHALL track each with its own rate, count and remaining installments | service: TestTwoPlansOneCard (int) | — |
 | R22.4 | WHEN a plan has rate zero THE SYSTEM SHALL schedule installments equal except for the residual on the last | service: TestCardPlanZeroRate (int) | — |
-| R22.5 | WHEN `record_debt` has kind `informal` THE SYSTEM SHALL require a counterparty name and a `direction` of `i_owe` or `owed_to_me` | service: TestInformalDebt (int) | — |
+| R22.5 | WHEN `record_debt` has kind `informal` THE SYSTEM SHALL require a counterparty name, a `direction` of `i_owe` or `owed_to_me`, an `account` and an `opened_on` date | service: TestInformalDebt (int) | — |
 | R22.5c | WHEN an informal debt is recorded THE SYSTEM SHALL store rate 0, convention `em`, schedule `french` and one installment | service: TestInformalTerms (int) | — |
 | R22.5d | WHEN an informal debt receives a settlement THE SYSTEM SHALL reduce its remaining principal | service: TestInformalSettlementReducesPrincipal (int) | — |
-| R22.5b | IF an informal debt names an account THEN THE SYSTEM SHALL reject with `invalid_argument` | service: TestInformalRejectsAccount | — |
-| R22.6 | WHEN an informal debt receives a payment THE SYSTEM SHALL record a `settlement` event and create no ledger transaction | service: TestInformalSettlementNoLedger (int) | — |
+| R22.5b | IF an informal debt names no account, no `opened_on` date, or an account of kind `loan` or `credit_card`, or of another currency, THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestInformalRequiresAccountAndDate | — |
+| R22.6 | WHEN an informal debt receives a settlement THE SYSTEM SHALL record a `settlement` event and one ledger transaction on its `account` in the same SQL transaction: income when `owed_to_me`, expense when `i_owe`, for exactly the principal in minor units, in category `personal_loans` with `in_allowance` false | service: TestInformalSettlementMovesLedger (int) | — |
+| R22.6b | WHEN an informal debt is recorded THE SYSTEM SHALL create in the same SQL transaction one ledger transaction on its `account` dated `opened_on` for exactly the principal in minor units: expense in category `personal_loans` when `owed_to_me` (money lent leaves the account), income when `i_owe` (money borrowed enters it), with `in_allowance` false, and store it as `origination_tx_id` | service: TestInformalOriginationMovesLedger (int) | — |
+| R22.6c | WHEN an informal debt is recorded or settled and the ledger write fails THE SYSTEM SHALL write neither the debt or event nor the transaction | service: TestInformalLedgerAtomic (int) | — |
+| R22.6d | WHEN an informal debt is recorded and then settled in full THE SYSTEM SHALL leave the paying account's balance equal to what it was before, in exact minor units | service: TestInformalRoundTripBalance (int) | — |
+| R22.6e | THE SYSTEM SHALL create category `personal_loans` on first use | service: TestPersonalLoansCategoryCreated (int) | — |
 | R22.7 | WHEN balances per counterparty are requested THE SYSTEM SHALL group by counterparty and currency and never add across currencies | service: TestCounterpartyBalancesPerCurrency (int) | — |
 | R22.7b | THE SYSTEM SHALL net `i_owe` against `owed_to_me` only within one counterparty and one currency | service: TestCounterpartyNetting (int) | — |
 
@@ -211,3 +217,7 @@ Out: schedule kinds other than `french` and `constant_principal` (interest-only 
 1. **Card minimum payment** is not modeled: each card payment is entered as principal, interest and fees as the statement shows them.
 2. **CDT and other withholding** belong to the investments spec.
 3. **Undo scope.** Only the latest non-voided event of a debt can be voided; older corrections need undoing the later ones first. Default kept for simplicity.
+
+## Owner decisions
+
+1. **2026-12-23. Informal debts move the ledger.** Lending money to a friend, or borrowing from one, moves real money in an account: recording the debt creates the ledger transaction on a real account (expense when lent, income when borrowed) and settling it creates the opposite movement. This replaces the earlier default that informal debts never touch the ledger. Amounts stay in exact integer minor units. Both movements use category `personal_loans` with `in_allowance` false, so the weekly allowance is untouched. Open question: spending and income reports will show these movements under `personal_loans`, and net worth by account balances will not count the receivable or the payable; per-counterparty accounts are the alternative if the owner wants either.

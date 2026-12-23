@@ -19,7 +19,7 @@ Session started from the orchestrator on 2026-12-22 night; this report is at the
 
 - Debts and investments were split into two specs; debts first.
 - Schedule kinds limited to `french` and `constant_principal` (no interest-only or bullet loans).
-- Debt payments are recorded as an existing `transfer` (principal) plus one `expense` (interest, insurance, fees); informal debts never touch the ledger.
+- Debt payments are recorded as an existing `transfer` (principal) plus one `expense` (interest, insurance, fees); informal debts move the ledger (owner decision 2026-12-23: expense when lent, income when borrowed, category `personal_loans`).
 - Personal access tokens for `/v1` (OAuth tokens keep the `/mcp` audience).
 - Tool budget raised from 20 to 30.
 - Only the latest event of a debt can be voided (`void_record`).
