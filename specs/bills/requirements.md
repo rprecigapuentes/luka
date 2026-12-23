@@ -36,7 +36,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R26.3 | IF any statement fails THEN THE SYSTEM SHALL leave the database at version 4, unchanged | store: TestMigrate5BillsRollsBack (int, failure injected per phase) | — |
 | R26.4 | IF `foreign_key_check` reports a row THEN THE SYSTEM SHALL abort before commit | store: TestMigrate5BillsForeignKeyAbort (int) | — |
 | R26.5 | THE SYSTEM SHALL have, for every foreign key of every new table, an index whose first column is the key column | store: TestMigrate5BillsForeignKeysIndexed (int) | — |
-| R26.6 | THE SYSTEM SHALL declare a primary key on every new table | store: TestBillsPrimaryKeys (int) | — |
+| R26.6 | THE SYSTEM SHALL declare a primary key on every new table and create every new table `STRICT` | store: TestBillsPrimaryKeys (int) | — |
 | R26.6b | THE SYSTEM SHALL declare NOT NULL on every required column of the new tables | store: TestBillsNotNull (int) | — |
 | R26.6c | THE SYSTEM SHALL declare `ON DELETE RESTRICT` on every foreign key of the new tables | store: TestBillsRestrict (int) | — |
 | R26.7 | WHEN a synthetic version-4 database is migrated THE SYSTEM SHALL give the same balances, totals and allowance weeks as before | store: TestMigrate5BillsSameFigures (int) | — |
@@ -44,6 +44,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R26.8b | THE SYSTEM SHALL reject at the database, by CHECK, an `inflow` obligation with a late fee or `auto_debit` set | store: TestInflowChecks (int) | — |
 | R26.9 | THE SYSTEM SHALL allow at most one non-voided payment per obligation and due date, by a unique index | store: TestPaymentUniquePerOccurrence | — |
 | R26.9b | THE SYSTEM SHALL allow at most one non-voided payment per transaction, by a unique index, so a transaction freed by a void can be linked again | store: TestPaymentUniquePerTransaction | — |
+| R26.9c | THE SYSTEM SHALL reject at the database, by CHECK, `amount_min` or `amount_max` on a fixed obligation, `amount_min` above `amount`, `amount` above `amount_max`, and a non-positive `expected_amount` | store: TestAmountChecks (int) | — |
 | R26.10 | THE SYSTEM SHALL have a table `reminder_state` with at most one row holding `last_run_on`, `attempt_day`, `attempts` and `next_attempt_at` | store: TestReminderStateTable (int) | — |
 
 ## R27. Due-date rules (pure code, `internal/bills`)
@@ -57,9 +58,13 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R27.5 | WHERE `weekend_rule` is `previous` or `next` THE SYSTEM SHALL move an occurrence that falls on Saturday or Sunday to the previous Friday or the next Monday | bills: TestWeekendRule | — |
 | R27.6 | WHERE `weekend_rule` is `none` THE SYSTEM SHALL leave the date unchanged | bills: TestWeekendRuleNone | — |
 | R27.7 | THE SYSTEM SHALL produce no occurrence before `starts_on` or after `ends_on` (after the weekend shift) | bills: TestOccurrenceBounds | — |
-| R27.8 | WHEN an obligation is one-off THE SYSTEM SHALL produce exactly one occurrence on its `due_on` date, with the weekend rule not applied | bills: TestOneOffOccurrence | — |
+| R27.8 | WHEN an obligation is one-off THE SYSTEM SHALL produce exactly one occurrence on its `due_on` date, with the weekend rule not applied; its `starts_on` is `due_on` and its `ends_on` is empty | bills: TestOneOffOccurrence | — |
 | R27.9 | IF a window spans more than 3,660 days THEN THE SYSTEM SHALL reject it with `invalid_argument` naming the window | bills: TestWindowLimit | — |
 | R27.10 | THE SYSTEM SHALL return occurrences in ascending due date, each exactly once, for a window that starts or ends on a month boundary | bills: TestOccurrencesSortedNoDuplicates | — |
+| R27.11 | WHEN the window is `[today − overdue_days, today + days]` THE SYSTEM SHALL include an occurrence due exactly on either end (vectors: today 2026-12-23, `days` 3 includes 2026-12-26 and excludes 2026-12-27; `overdue_days` 60 includes 2026-10-24 and excludes 2026-10-23) | bills: TestWindowBoundsInclusive | — |
+| R27.12 | WHEN a weekend shift moves an occurrence across a month boundary THE SYSTEM SHALL count it in the month of the shifted date (vector: due 2027-05-01, a Saturday, `next` gives Monday 2027-05-03; due 2027-05-01 `previous` gives Friday 2027-04-30, which belongs to April) | bills: TestWeekendShiftAcrossMonth | — |
+| R27.13 | WHEN a monthly obligation has interval n above 1 and `due_day` before `starts_on`'s day THE SYSTEM SHALL produce the first occurrence in the month of `starts_on` if its date is on or after `starts_on`, else n months later (vector: `starts_on` 2026-01-20, `due_day` 15, n 3 gives 2026-04-15) | bills: TestIntervalFirstOccurrence | — |
+| R27.14 | WHEN a yearly obligation's day does not exist in the target year's month THE SYSTEM SHALL use that month's last day (29 February in a common year gives 28) | bills: TestYearlyClamp | — |
 
 ## R28. Obligations
 
@@ -74,7 +79,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R28.5 | WHEN `amount_kind` is `variable` THE SYSTEM SHALL require a typical `amount` and accept optional `amount_min` and `amount_max` with `amount_min` ≤ `amount` ≤ `amount_max` | service: TestVariableAmountRange | — |
 | R28.5b | IF the range is inconsistent THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestVariableAmountRangeRejected | — |
 | R28.6 | WHEN an `account` is given THE SYSTEM SHALL require it to exist, not be archived and have the obligation's currency | service: TestObligationAccountRules | — |
-| R28.7 | WHEN a `category` is given THE SYSTEM SHALL require it to exist | service: TestObligationCategoryExists | — |
+| R28.7 | WHEN a `category` is given on an `outflow` THE SYSTEM SHALL require it to exist, and IF an `inflow` gives a category THEN reject with `invalid_argument` naming `category` | service: TestObligationCategoryRules | — |
 | R28.8 | THE SYSTEM SHALL store `late_fee` as optional non-negative minor units in the obligation's currency | service: TestLateFeeStored | — |
 | R28.9 | IF `ends_on` is before `starts_on`, or `due_day` is outside 1–31, or `due_weekday` outside 0–6, or interval outside 1–60, or a recurring obligation lacks the field its frequency needs THEN THE SYSTEM SHALL reject with `invalid_argument` naming the field | service: TestObligationValidation | — |
 | R28.20 | WHEN `record_obligation` omits `direction` THE SYSTEM SHALL store `outflow`, and WHEN it gives a value other than `outflow` or `inflow` THE SYSTEM SHALL reject with `invalid_argument` naming `direction` | service: TestDirectionDefaultsToOutflow | — |
@@ -103,10 +108,14 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R29.1 | WHEN `mark_obligation_paid` names an existing expense transaction (outflow) or income transaction (inflow) THE SYSTEM SHALL link it to the occurrence and mark it paid, or received for an inflow | service: TestMarkPaidLinksTransaction (int) | — |
 | R29.1b | IF the transaction is voided, is not an expense for an outflow or not an income for an inflow, or has another currency than the obligation THEN THE SYSTEM SHALL reject with `invalid_argument` naming `transaction_id` | service: TestMarkPaidTransactionRules | — |
 | R29.1c | IF the transaction is already linked to another occurrence THEN THE SYSTEM SHALL reject with `precondition_failed` | service: TestMarkPaidTransactionAlreadyLinked (int) | — |
-| R29.2 | WHEN `mark_obligation_paid` has no `transaction_id` THE SYSTEM SHALL create one expense (outflow) or one income (inflow) in the same SQL transaction, on the given or default account, in the obligation's category, dated `paid_on` (default today), and link it | service: TestMarkPaidCreatesExpense (int) | — |
+| R29.2 | WHEN `mark_obligation_paid` has no `transaction_id` THE SYSTEM SHALL create one expense (outflow, in the category of R29.2e) or one income (inflow) in the same SQL transaction, on the given or default account, dated `paid_on` (default today), and link it | service: TestMarkPaidCreatesExpense (int) | — |
 | R29.2b | WHEN the created expense's amount is not given THE SYSTEM SHALL use the fixed amount, and for a variable obligation require the amount | service: TestMarkPaidAmountRules | — |
 | R29.2c | IF no account is given and the obligation has none THEN THE SYSTEM SHALL reject with `invalid_argument` naming `account` | service: TestMarkPaidNeedsAccount | — |
-| R29.2e | WHEN `mark_obligation_paid` creates an expense THE SYSTEM SHALL use the given `category`, else the obligation's, and IF neither exists THEN reject with `invalid_argument` naming `category`, writing nothing | service: TestMarkPaidCategoryRules (int) | — |
+| R29.2f | IF the account used to pay (given, or the obligation's) is archived or has another currency than the obligation THEN THE SYSTEM SHALL reject with `invalid_argument` naming `account` and write nothing | service: TestMarkPaidAccountCurrencyAndArchived (int) | — |
+| R29.2g | THE SYSTEM SHALL run the linking checks (transaction not voided and not linked elsewhere, occurrence not already paid) inside the write transaction, so a concurrent `void_transaction` or a second mark cannot both succeed | service: TestMarkPaidRacesVoidAndMark (int, `-race`) | — |
+| R29.2h | IF `paid_on` is given together with `transaction_id` THEN THE SYSTEM SHALL reject with `invalid_argument` naming `paid_on` (the transaction carries its own date) | service: TestPaidOnWithTransactionRejected | — |
+| R29.2i | WHEN `mark_obligation_paid` creates a transaction THE SYSTEM SHALL derive its idempotency from the call's key so a replay creates no second transaction | service: TestMarkPaidReplayNoSecondTransaction (int) | — |
+| R29.2e | WHEN `mark_obligation_paid` creates an expense (outflow) THE SYSTEM SHALL use the given `category`, else the obligation's, and IF neither exists THEN reject with `invalid_argument` naming `category`, writing nothing; an income (inflow) has no category, as in the existing ledger | service: TestMarkPaidCategoryRules (int) | — |
 | R29.2d | WHEN the expense is created THE SYSTEM SHALL set no allowance override: whether it counts against the weekly allowance follows its category, as for every other expense | service: TestMarkPaidAllowanceFollowsCategory (int) | — |
 | R29.3 | IF the ledger write fails THEN THE SYSTEM SHALL write neither the payment nor the expense | service: TestMarkPaidAtomic (int) | — |
 | R29.4 | IF `due_date` is not an occurrence of the obligation THEN THE SYSTEM SHALL reject with `invalid_argument` naming `due_date` and hint the nearest occurrence | service: TestMarkPaidNotAnOccurrence | — |
@@ -145,6 +154,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.1c | THE SYSTEM SHALL return the occurrences due today under `due_today` | service: TestDueTodaySection (int) | — |
 | R30.1d | WHEN `days` is 0 THE SYSTEM SHALL return only `overdue` and `due_today` | service: TestUpcomingDaysZero (int) | — |
 | R30.1e | IF `days` is negative or above 366 THEN THE SYSTEM SHALL reject with `invalid_argument` naming `days` | service: TestUpcomingDaysRange | — |
+| R30.1f | IF `overdue_days` is below 0 or above 366 THEN THE SYSTEM SHALL reject with `invalid_argument` naming `overdue_days` | service: TestOverdueDaysRange | — |
 | R30.2 | THE SYSTEM SHALL return for each item the obligation id, name, payee, due date, expected amount, amount kind, currency, `auto_debit`, `late_fee`, `days_overdue`, `source` and `item_id` | service: TestUpcomingItemFields (int) | — |
 | R30.2b | THE SYSTEM SHALL exclude paid and skipped occurrences from `upcoming_payments` | service: TestUpcomingExcludesSettled (int) | — |
 | R30.2d | WHERE `ends_on` is before today THE SYSTEM SHALL still list unpaid occurrences due on or before `ends_on` within `overdue_days`, and generate none after it (vector: `ends_on` 2026-12-20, unpaid due 2026-12-15, today 2026-12-23, listed as overdue) | service: TestEndedObligationOverdueStillListed (int) | — |
@@ -169,6 +179,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.7d | IF the month is malformed THEN THE SYSTEM SHALL reject with `invalid_argument` naming `month` | service: TestCommitmentsMonthValidation | — |
 | R30.8 | THE SYSTEM SHALL write nothing when answering `upcoming_payments` or `commitments_summary` | service: TestViewsWriteNothing (int) | — |
 | R30.9 | THE SYSTEM SHALL give the same answer for the same data and the same clock date | service: TestViewsDeterministic (int) | — |
+| R30.11 | THE SYSTEM SHALL sum amounts with checked arithmetic and reject a total that overflows int64 with `invalid_argument` | service: TestTotalsOverflowRejected | — |
 | R30.10 | WHEN `pending_confirmations` is called THE SYSTEM SHALL return the unpaid occurrences due today or earlier, within `overdue_days` (default 60), from obligations and sources, most overdue first, each with a plain `question`: "Your internet bill of 90000.00 COP was due on 2026-12-15: did you pay it?" for an outflow and "Your salary of 4500000.00 COP was due on 2026-12-30: did you get paid?" for an inflow | service: TestPendingConfirmations (int) | — |
 | R30.10b | THE SYSTEM SHALL list nothing under `pending_confirmations` that is paid, skipped or due after today | service: TestPendingConfirmationsExcludesSettled (int) | — |
 | R30.10c | THE SYSTEM SHALL return for a variable obligation its typical amount and range so the client can ask for the actual amount | service: TestPendingVariableHint (int) | — |
@@ -211,11 +222,13 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R33.1 | WHEN both `LUKA_NTFY_URL` (the full topic URL) and `LUKA_NTFY_TOKEN` are set THE SYSTEM SHALL enable reminders | reminder: TestEnabledWithBothVars | — |
 | R33.2 | IF either variable is unset THEN THE SYSTEM SHALL send nothing | reminder: TestDisabledSendsNothing | — |
 | R33.2b | IF either variable is unset THEN THE SYSTEM SHALL log once at startup that reminders are off | reminder: TestDisabledLogsOnce | — |
+| R33.2c | IF `LUKA_NTFY_URL` is not `https` (loopback hosts excepted) or does not parse THEN THE SYSTEM SHALL keep reminders off, log the reason once and keep serving | reminder: TestNonHTTPSURLRefused | — |
 | R33.3 | THE SYSTEM SHALL read the send time from `LUKA_REMINDER_TIME` (`HH:MM`, default `07:00`) in the service location | reminder: TestSendTimeConfig | — |
 | R33.3b | IF `LUKA_REMINDER_TIME` is malformed THEN THE SYSTEM SHALL log the error, keep reminders off and keep serving | reminder: TestMalformedTimeKeepsServing | — |
 | R33.4 | WHEN the local time reaches the send time and the day has not been handled THE SYSTEM SHALL publish one message with the outflows due today, overdue and due in the next 3 days | reminder: TestPublishesDailyMessage | — |
 | R33.4e | THE SYSTEM SHALL add to the message the inflows due today or overdue and not confirmed, in their own section phrased as a question ("did your salary come in?") | reminder: TestMessageIncludesUnconfirmedIncome | — |
 | R33.4f | THE SYSTEM SHALL NOT list inflows due only in the next 3 days | reminder: TestMessageOmitsFutureIncome | — |
+| R33.4g | THE SYSTEM SHALL list overdue items only within the 60-day default horizon of `upcoming_payments` | reminder: TestMessageOverdueHorizon | — |
 | R33.4b | THE SYSTEM SHALL name each item and its amount and currency in the message, in the three sections | reminder: TestMessageNamesItemsAndAmounts | — |
 | R33.4c | THE SYSTEM SHALL include items from registered due sources | reminder: TestMessageIncludesSources | — |
 | R33.4d | THE SYSTEM SHALL build the message from the complete due-item collection, not from the 100-item capped view, so more than 100 short items all appear while the text stays under 4,000 bytes | reminder: TestMessageNotLimitedByViewCap | — |
