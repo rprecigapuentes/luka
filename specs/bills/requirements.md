@@ -102,6 +102,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R29.2 | WHEN `mark_obligation_paid` has no `transaction_id` THE SYSTEM SHALL create one expense in the same SQL transaction, on the given or default account, in the obligation's category, dated `paid_on` (default today), and link it | service: TestMarkPaidCreatesExpense (int) | — |
 | R29.2b | WHEN the created expense's amount is not given THE SYSTEM SHALL use the fixed amount, and for a variable obligation require the amount | service: TestMarkPaidAmountRules | — |
 | R29.2c | IF no account is given and the obligation has none THEN THE SYSTEM SHALL reject with `invalid_argument` naming `account` | service: TestMarkPaidNeedsAccount | — |
+| R29.2e | WHEN `mark_obligation_paid` creates an expense THE SYSTEM SHALL use the given `category`, else the obligation's, and IF neither exists THEN reject with `invalid_argument` naming `category`, writing nothing | service: TestMarkPaidCategoryRules (int) | — |
 | R29.2d | WHEN the expense is created THE SYSTEM SHALL set no allowance override: whether it counts against the weekly allowance follows its category, as for every other expense | service: TestMarkPaidAllowanceFollowsCategory (int) | — |
 | R29.3 | IF the ledger write fails THEN THE SYSTEM SHALL write neither the payment nor the expense | service: TestMarkPaidAtomic (int) | — |
 | R29.4 | IF `due_date` is not an occurrence of the obligation THEN THE SYSTEM SHALL reject with `invalid_argument` naming `due_date` and hint the nearest occurrence | service: TestMarkPaidNotAnOccurrence | — |
@@ -148,7 +149,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.5 | WHEN a registered due source (R30.6) returns items THE SYSTEM SHALL merge them with obligations in the same ordering, marked with their `source` and `auto_debit` (false unless the source says otherwise) | service: TestUpcomingMergesSources (int) | — |
 | R30.5b | WHEN items tie on due date THE SYSTEM SHALL order them by name, then source, then id, so the order and the 100-item cut are deterministic | service: TestUpcomingTieBreakDeterministic (int) | — |
 | R30.6 | THE SYSTEM SHALL define an interface through which a source returns every item due in a window, each marked paid or unpaid | bills: TestDueSourceInterface | — |
-| R30.6e | THE SYSTEM SHALL NOT copy a source's data into the obligation tables | bills: TestDueSourceNotDuplicated | — |
+| R30.6e | THE SYSTEM SHALL NOT copy a source's data into the obligation tables | service: TestSourceDataNotCopied (int, fake source, both tables compared before and after every view call) | — |
 | R30.6f | THE SYSTEM SHALL require a source to return every item whose due date is in the window, including paid items of closed, non-voided debts, so `commitments_summary` counts them (an item of a voided debt is not returned) | service: TestSourceClosedDebtInCommitments (int) | — |
 | R30.6c | WHEN a source has two items due in one window THE SYSTEM SHALL list both | service: TestSourceMultipleItemsInWindow (int) | — |
 | R30.6d | THE SYSTEM SHALL list only unpaid source items in `upcoming_payments` and all source items in `commitments_summary` | service: TestSourcePaidItemFiltering (int) | — |
@@ -162,6 +163,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R30.10 | WHEN `pending_confirmations` is called THE SYSTEM SHALL return the unpaid occurrences due today or earlier, within `overdue_days` (default 60), from obligations and sources, most overdue first, each with a plain `question` such as "Your internet bill of 90000.00 COP was due on 2026-12-15: did you pay it?" | service: TestPendingConfirmations (int) | — |
 | R30.10b | THE SYSTEM SHALL list nothing under `pending_confirmations` that is paid, skipped or due after today | service: TestPendingConfirmationsExcludesSettled (int) | — |
 | R30.10c | THE SYSTEM SHALL return for a variable obligation its typical amount and range so the client can ask for the actual amount | service: TestPendingVariableHint (int) | — |
+| R30.10d | THE SYSTEM SHALL give each `pending_confirmations` item a `confirm_with` naming the tool that records its payment: `mark_obligation_paid` for obligations and the source's own tool (for example `record_debt_payment`) for source items | service: TestPendingConfirmWithField (int) | — |
 
 ## R31. MCP tools
 
@@ -178,7 +180,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R31.8 | THE SYSTEM SHALL answer errors with the existing error text and field names | tools: TestBillErrorsNamed | — |
 | R31.9 | THE SYSTEM SHALL NOT write payees or notes of obligations to logs | tools: TestBillLogsOmitFreeText (int) | — |
 | R31.10 | THE SYSTEM SHALL put in the MCP server `instructions` (initialize) that the client checks `pending_confirmations` at the start of a conversation and asks the owner whether each item was paid | mcpserver: TestInstructionsAskPendingConfirmations | — |
-| R31.11 | THE SYSTEM SHALL describe in the instructions that a "yes" is followed by `mark_obligation_paid` (amount editable for variable bills, account from the obligation or given) and a "no" leaves the occurrence pending | mcpserver: TestInstructionsExplainYesNo | — |
+| R31.11 | THE SYSTEM SHALL describe in the instructions that, for an item whose `confirm_with` is `mark_obligation_paid`, a "yes" is followed by that call (amount editable for variable bills, account from the obligation or given), that other items are confirmed with the tool named in `confirm_with`, and that a "no" leaves the occurrence pending | mcpserver: TestInstructionsExplainYesNo | — |
 | R31.12 | THE SYSTEM SHALL keep the instructions' existing guidance unchanged | mcpserver: TestInstructionsKeepExistingText | — |
 
 ## R32. Export format 3
