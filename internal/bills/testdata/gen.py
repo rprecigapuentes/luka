@@ -89,6 +89,9 @@ cases = []
 
 
 def add(name, tests, r, frm, to, exp=None):
+    if "TestWindowLimit" not in tests:
+        span = (dt.date.fromisoformat(to) - dt.date.fromisoformat(frm)).days
+        assert span <= 3660, f"{name}: window of {span} days exceeds the 3660-day limit"
     cases.append({"name": name, "tests": tests, "rule": r, "from": frm,
                   "to": to,
                   "expected": expected(r, frm, to) if exp is None else exp})
