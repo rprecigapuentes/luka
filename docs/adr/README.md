@@ -12,4 +12,4 @@ Evidence for the data, API and MCP decisions: [benchmark](../research/benchmark-
 | [0004](0004-mcp-tool-design.md) | MCP tool design: stable names, annotations, structured output, preview for bulk | accepted (data-api spec) |
 | [0005](0005-debt-model.md) | Debt model: terms with rate convention, events, computed schedules | proposed |
 | [0006](0006-investment-model.md) | Investment model: assets, lots, prices, activities, provenance | proposed |
-- [0007](0007-bills-model.md) Recurring obligations and bills (proposed)
+| [0007](0007-bills-model.md) | Recurring obligations and bills: rules, derived occurrences, payment links | proposed |
