@@ -107,7 +107,7 @@ func TestExportWritesOneFilePerTableAndAManifest(t *testing.T) {
 	if m.SchemaVersion != version || m.ExportedAt != "2026-12-29T15:00:00Z" {
 		t.Fatalf("manifest = %+v", m)
 	}
-	wantRows := map[string]int{"accounts": 3, "categories": 2, "transactions": 4, "entries": 5, "allowance_rules": 2, "import_batches": 0, "balance_assertions": 0, "changes": 0}
+	wantRows := map[string]int{"accounts": 3, "categories": 2, "transactions": 4, "entries": 5, "allowance_rules": 2, "import_batches": 0, "balance_assertions": 0, "changes": 0, "obligations": 0, "obligation_payments": 0}
 	for table, rows := range wantRows {
 		info, ok := m.Tables[table]
 		if !ok || info.Rows != rows || info.File != table+".json" {
@@ -471,7 +471,7 @@ func TestImportFormat1MatchesMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := readManifest(t, out)
-	if m["format"] != float64(2) {
+	if m["format"] != float64(3) {
 		t.Fatalf("format=%v", m["format"])
 	}
 	b, err := os.ReadFile(filepath.Join(out, "entries.json"))
