@@ -379,7 +379,7 @@ func TestAckNotSentOnFailedPull(t *testing.T) {
 	t.Run("server error on the export", func(t *testing.T) {
 		r := newAckRig(t, l)
 		r.e.srv.set(func(s *fakeServer) {
-			s.handler = func(w http.ResponseWriter, req *http.Request) { http.Error(w, "boom", 503) }
+			s.handler = func(w http.ResponseWriter, req *http.Request) { http.Error(w, "boom", http.StatusServiceUnavailable) }
 		})
 		if _, err := r.pull(); err == nil {
 			t.Fatal("a 503 succeeded")
@@ -410,7 +410,7 @@ func TestAckNotSentOnFailedPull(t *testing.T) {
 			inner := s.handler
 			s.handler = func(w http.ResponseWriter, req *http.Request) {
 				if req.Method == http.MethodGet {
-					http.Error(w, "boom", 503)
+					http.Error(w, "boom", http.StatusServiceUnavailable)
 					return
 				}
 				inner(w, req)
