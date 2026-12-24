@@ -63,6 +63,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runExport(args[1:], stderr)
 	case "import":
 		return runImport(args[1:], stderr)
+	case "backup":
+		return runBackup(args[1:], stdout, stderr)
 	case "help", "-h", "--help":
 		if usage(stdout) != nil {
 			return 1
@@ -140,6 +142,7 @@ Commands:
             luka export [--db PATH] DIR
   import    Rebuild an empty database from such a directory
             luka import [--db PATH] DIR
+  backup    Pull and check the personal backup copies (pull, status)
   serve     Serve MCP over HTTP with OAuth login (configured by LUKA_* variables)
   revoke    Revoke every remote authorization: luka revoke [--db PATH]
   hash-password  Read a password and print its argon2id hash (for LUKA_OWNER_PASSWORD_HASH)
