@@ -25,3 +25,10 @@ Each task is one PR: tests first (red), implementation, green, auditor in code m
 - BK-T1 done: spec approved by the Claude spec-mode auditor (claude-sonnet-5-5), round 4 PASS (rounds 1-3 FAIL, addressed). Merged in PR 22. No code written yet.
 - Next card: BK-T2 (archive writer and `checksums.json`), tests first; implementers are Sonnet subagents, one per file set. BK-T7 is a separate commit and PR in `~/github/rprec/40-dotfiles`.
 - Remember when starting BK-T3: generalize the store's migration procedure from version 4 to the new version; renumber the bills (0005) and debts (0006) migrations text by one at the start of their tasks if backup lands first.
+
+## State at 2026-12-24 (quota stop at 83 % of the 5-hour window)
+
+- BK-T1 to BK-T6 done and merged (PRs 22, 32, 33, 34, 35): spec, archive and checksums, export token with migration 0006 and `GET /v1/export`, `luka backup pull` and `status`, acknowledgement with migration 0007.
+- Next: BK-T7 (dotfiles card: stow package `luka-backup` with units, notifier and checks, in `~/github/rprec/40-dotfiles` on a branch with a PR; confirm the remote name first), BK-T8 (stale-copy line in the reminder message; bills BL-T8 is merged so it is unblocked; amends bills R33.5), BK-T9 (runbook `docs/restore-from-backup.md` and the final gate).
+- After backup: debts DB-T3 onward (renumber the debts migration to 0008, version 8, export format 4: bills took 0005, the export token 0006, the acknowledgement 0007; add the `DueSource` in DB-T6), then the investments spec.
+- Implementers and auditors are Claude subagents (claude-sonnet-5-5), tests first; CI runs golangci-lint (not installed locally: avoid staticcheck QF1001, QF1008 and ST1013 in tests) and gitleaks (never write credential-looking literals).
