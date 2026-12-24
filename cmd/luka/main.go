@@ -55,6 +55,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runServe(stderr)
 	case "revoke":
 		return runRevoke(args[1:], stdout, stderr)
+	case "token":
+		return runToken(args[1:], stdout, stderr)
 	case "hash-password":
 		return runHashPassword(stdin, stdout, stderr)
 	case "export":

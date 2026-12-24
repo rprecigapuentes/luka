@@ -1,0 +1,6 @@
+-- STUB (BK-T3, tests first): migration 0006 is not written yet.
+-- It must rebuild api_tokens with `id TEXT PRIMARY KEY`, `label`, a UNIQUE
+-- `hash` and `scope IN ('read','write','export')`, keeping every row, and
+-- carry the `-- phase: create`, `-- phase: copy` and `-- phase: swap` markers
+-- (see internal/store/api_tokens_migration_test.go). Until then it only bumps
+-- the schema version so the version assertions of the older tests hold.
