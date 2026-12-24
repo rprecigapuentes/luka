@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/signal"
 	"strconv"
@@ -63,7 +64,7 @@ func backupPull(args []string, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	res, err := backup.Pull(ctx, backup.Options{URL: *u, TokenFile: *tokenFile, Dir: *dir, Machine: *machine, AcceptRegression: *accept,
-		AckURL: strings.TrimRight(*u, "/") + "/ack"})
+		AckURL: ackURL(*u)})
 	for _, w := range res.Warnings {
 		_, _ = fmt.Fprintf(stderr, "luka: backup: warning: %s\n", w)
 	}
@@ -141,4 +142,17 @@ func formatAge(d time.Duration) string {
 	}
 	h := int(d.Hours())
 	return fmt.Sprintf("%dd%dh", h/24, h%24)
+}
+
+// ackURL derives the acknowledgement URL from the export URL by appending
+// "/ack" to its path, so a query string or fragment stays where it belongs. An
+// unparsable URL gives "": the pull itself then refuses the URL.
+func ackURL(exportURL string) string {
+	u, err := url.Parse(exportURL)
+	if err != nil {
+		return ""
+	}
+	u.Path = strings.TrimRight(u.Path, "/") + "/ack"
+	u.RawPath = ""
+	return u.String()
 }
