@@ -179,7 +179,9 @@ func Export(ctx context.Context, db *store.Store, dir string, now time.Time) err
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	// manifest.json goes last, as before, so an interrupted export has none.
+	// The table files go first, then manifest.json, then checksums.json: an
+	// interrupted export has no manifest, or a manifest without checksums, which
+	// imports unverified (fail-safe: every table file is already complete).
 	for _, f := range append(files[2:], files[0], files[1]) {
 		if err := os.WriteFile(filepath.Join(dir, f.name), f.data, 0600); err != nil {
 			return err

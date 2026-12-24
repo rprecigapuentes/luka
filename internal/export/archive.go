@@ -73,6 +73,10 @@ func WriteArchive(ctx context.Context, db *store.Store, w io.Writer, now time.Ti
 
 const maxManifestBytes = 16 << 20
 
+// maxEntryBytes caps one extracted table file; the client also caps the whole
+// download (256 MiB), so a header that claims more is refused.
+const maxEntryBytes = 256 << 20
+
 // ReadArchive extracts a tar made by WriteArchive into the existing directory
 // dir. It accepts only regular files named manifest.json, checksums.json or a
 // table file the manifest names, and rejects anything else. manifest.json must
@@ -157,7 +161,11 @@ func ReadArchive(r io.Reader, dir string) (err error) {
 			return oerr
 		}
 		written = append(written, path)
-		n, cerr := io.Copy(f, tr)
+		if h.Size > maxEntryBytes {
+			_ = f.Close()
+			return fmt.Errorf("export: archive: entry %q is larger than %d bytes", name, maxEntryBytes)
+		}
+		n, cerr := io.Copy(f, io.LimitReader(tr, h.Size))
 		if clerr := f.Close(); cerr == nil {
 			cerr = clerr
 		}
