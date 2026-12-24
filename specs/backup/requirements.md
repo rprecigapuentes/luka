@@ -36,7 +36,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R34.3c | WHEN `luka import` finds no `checksums.json` THE SYSTEM SHALL import as before | export: TestImportWithoutChecksums | — |
 | R34.3d | THE SYSTEM SHALL let an importer built before this change import the archive's tables, ignoring `checksums.json` | export: TestOldImporterIgnoresChecksums | — |
 | R34.4 | THE SYSTEM SHALL send the `sha256` of the whole archive in the header `X-Luka-Archive-SHA256` | httpserver: TestExportArchiveHashHeader (int) | — |
-| R34.5 | THE SYSTEM SHALL exclude OAuth data, API tokens, preview tokens, idempotency records, reminder state, `backup_acks` and `served_exports` from the archive | export: TestExportExcludesSecrets (int) | — |
+| R34.5 | THE SYSTEM SHALL exclude OAuth data, API tokens, preview tokens, idempotency records, reminder state, `backup_acks` and `served_exports` from the archive | export: TestArchiveExcludesSecrets (int) | — |
 | R34.6 | THE SYSTEM SHALL answer with `Cache-Control: no-store` | httpserver: TestExportNoStore | — |
 | R34.6b | THE SYSTEM SHALL answer without compression | httpserver: TestExportNoCompression | — |
 | R34.7 | WHEN `luka token create --scope export --days N [--label L]` runs THE SYSTEM SHALL print the token once with its `id`, and store only the SHA-256 of the token | auth: TestExportTokenStoredHashed (int) | — |

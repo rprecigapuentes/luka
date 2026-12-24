@@ -5,10 +5,13 @@ package export
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,14 +40,6 @@ type TableInfo struct {
 }
 
 var tableNames = []string{"accounts", "categories", "transactions", "entries", "allowance_rules", "import_batches", "balance_assertions", "changes", "obligations", "obligation_payments"}
-
-func writeJSON(path string, v any) error {
-	b, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(path, append(b, '\n'), 0600)
-}
 
 // amountColumns lists the integer minor-unit columns a table exports as
 // decimal text. Nullable ones keep null as null.
@@ -99,23 +94,42 @@ func rowCurrency(table string, row map[string]any, accounts, obligations map[str
 	return money.Currency(cur)
 }
 
-// Export writes a consistent format-3 snapshot and its manifest. Only ledger
-// tables in the explicit allowlist are included.
-func Export(ctx context.Context, db *store.Store, dir string, now time.Time) error {
+// builtFile is one file of an export, in the order they are written.
+type builtFile struct {
+	name string
+	data []byte
+}
+
+func marshalJSON(v any) ([]byte, error) {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	return append(b, '\n'), nil
+}
+
+// checksumEntry is one value of checksums.json.
+type checksumEntry struct {
+	SHA256 string `json:"sha256"`
+	Bytes  int64  `json:"bytes"`
+}
+
+// buildFiles takes one snapshot and renders every file of an export:
+// manifest.json first, then checksums.json, then one file per table. Export
+// and WriteArchive both use it, so they are byte-identical for the same now.
+func buildFiles(ctx context.Context, db *store.Store, now time.Time) ([]builtFile, error) {
 	data, err := db.Snapshot(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	version, err := db.SchemaVersion(ctx)
 	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+		return nil, err
 	}
 	m := Manifest{Format: 3, SchemaVersion: version, ExportedAt: now.UTC().Format(time.RFC3339), Revision: data.Revision, Baseline: data.Baseline, Tables: map[string]TableInfo{}}
 	accounts := currencies(data)
 	obligations := obligationCurrencies(data)
+	var tables []builtFile
 	for _, name := range tableNames {
 		rows := data.Tables[name]
 		for _, col := range amountColumns(name) {
@@ -125,19 +139,108 @@ func Export(ctx context.Context, db *store.Store, dir string, now time.Time) err
 				}
 				minor, ok := row[col].(int64)
 				if !ok {
-					return fmt.Errorf("export: invalid %s.%s", name, col)
+					return nil, fmt.Errorf("export: invalid %s.%s", name, col)
 				}
 				row[col] = money.FromMinor(minor, rowCurrency(name, row, accounts, obligations)).String()
 			}
 		}
 		file := name + ".json"
-		if err := writeJSON(filepath.Join(dir, file), rows); err != nil {
-			return err
+		b, err := marshalJSON(rows)
+		if err != nil {
+			return nil, err
 		}
+		tables = append(tables, builtFile{file, b})
 		m.Tables[name] = TableInfo{File: file, Rows: len(rows)}
 	}
-	return writeJSON(filepath.Join(dir, "manifest.json"), m)
+	manifest, err := marshalJSON(m)
+	if err != nil {
+		return nil, err
+	}
+	sums := map[string]checksumEntry{}
+	for _, f := range append([]builtFile{{"manifest.json", manifest}}, tables...) {
+		h := sha256.Sum256(f.data)
+		sums[f.name] = checksumEntry{SHA256: hex.EncodeToString(h[:]), Bytes: int64(len(f.data))}
+	}
+	checksums, err := marshalJSON(sums)
+	if err != nil {
+		return nil, err
+	}
+	out := []builtFile{{"manifest.json", manifest}, {"checksums.json", checksums}}
+	return append(out, tables...), nil
 }
+
+// Export writes a consistent format-3 snapshot, its manifest and checksums.json.
+// Only ledger tables in the explicit allowlist are included.
+func Export(ctx context.Context, db *store.Store, dir string, now time.Time) error {
+	files, err := buildFiles(ctx, db, now)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		return err
+	}
+	// The table files go first, then manifest.json, then checksums.json: an
+	// interrupted export has no manifest, or a manifest without checksums, which
+	// imports unverified (fail-safe: every table file is already complete).
+	for _, f := range append(files[2:], files[0], files[1]) {
+		if err := os.WriteFile(filepath.Join(dir, f.name), f.data, 0600); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadChecksums reads dir/checksums.json when present and returns the bytes of
+// every file it lists, each verified against its sha256 and size. A nil map
+// means there is no checksums.json.
+func loadChecksums(dir string) (map[string][]byte, error) {
+	raw, err := os.ReadFile(filepath.Join(dir, "checksums.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var sums map[string]struct {
+		SHA256 *string `json:"sha256"`
+		Bytes  *int64  `json:"bytes"`
+	}
+	if err := decode(raw, &sums); err != nil {
+		return nil, fmt.Errorf("export: checksums.json: %w", err)
+	}
+	verified := map[string][]byte{}
+	for name, e := range sums {
+		if name == "" || name != filepath.Base(name) || name == "." || name == ".." || name == "checksums.json" {
+			return nil, fmt.Errorf("export: checksums.json: invalid file name %q", name)
+		}
+		if e.SHA256 == nil || e.Bytes == nil || !validSHA256(*e.SHA256) {
+			return nil, fmt.Errorf("export: checksums.json: invalid entry for %s", name)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, name))
+		if err != nil {
+			return nil, fmt.Errorf("export: checksums.json lists %s: %w", name, err)
+		}
+		h := sha256.Sum256(b)
+		if hex.EncodeToString(h[:]) != *e.SHA256 || int64(len(b)) != *e.Bytes {
+			return nil, fmt.Errorf("export: %s does not match checksums.json", name)
+		}
+		verified[name] = b
+	}
+	return verified, nil
+}
+
+func validSHA256(s string) bool {
+	if len(s) != 64 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
 func decode(b []byte, dst any) error {
 	dec := json.NewDecoder(bytes.NewReader(b))
 	dec.UseNumber()
@@ -151,12 +254,26 @@ func decode(b []byte, dst any) error {
 	}
 	return nil
 }
-func readTable(dir string, m Manifest, name string) ([]map[string]any, error) {
+
+// readFile returns a file of the export: the verified bytes when checksums.json
+// listed it, an error when checksums.json exists but does not list it.
+func readFile(dir string, verified map[string][]byte, name string) ([]byte, error) {
+	if verified == nil {
+		return os.ReadFile(filepath.Join(dir, name))
+	}
+	b, ok := verified[name]
+	if !ok {
+		return nil, fmt.Errorf("export: %s is not listed in checksums.json", name)
+	}
+	return b, nil
+}
+
+func readTable(dir string, verified map[string][]byte, m Manifest, name string) ([]map[string]any, error) {
 	info, ok := m.Tables[name]
 	if !ok {
 		return nil, fmt.Errorf("export: manifest has no table %q", name)
 	}
-	b, err := os.ReadFile(filepath.Join(dir, filepath.Base(info.File)))
+	b, err := readFile(dir, verified, filepath.Base(info.File))
 	if err != nil {
 		return nil, err
 	}
@@ -172,7 +289,11 @@ func readTable(dir string, m Manifest, name string) ([]map[string]any, error) {
 
 // Import reads format 1, 2 or 3 into an empty ledger in one SQL transaction.
 func Import(ctx context.Context, db *store.Store, dir string) error {
-	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
+	verified, err := loadChecksums(dir)
+	if err != nil {
+		return err
+	}
+	b, err := readFile(dir, verified, "manifest.json")
 	if err != nil {
 		return err
 	}
@@ -202,7 +323,7 @@ func Import(ctx context.Context, db *store.Store, dir string) error {
 			data.Tables[name] = []map[string]any{}
 			continue
 		}
-		rows, err := readTable(dir, m, name)
+		rows, err := readTable(dir, verified, m, name)
 		if err != nil {
 			return err
 		}
