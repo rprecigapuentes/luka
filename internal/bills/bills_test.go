@@ -1,6 +1,7 @@
 package bills_test
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"slices"
@@ -216,5 +217,34 @@ func TestInvalidRules(t *testing.T) {
 	// A window that is itself malformed is an error too.
 	if _, err := bills.Occurrences(ok(), "2026-01-01", "not-a-date"); err == nil {
 		t.Error("malformed window end must be rejected")
+	}
+}
+
+// fakeSource is a DueSource returning a fixed list.
+type fakeSource struct{ items []bills.Item }
+
+func (f fakeSource) Due(_ context.Context, from, to string) ([]bills.Item, error) {
+	var out []bills.Item
+	for _, it := range f.items {
+		if it.Due >= from && it.Due <= to {
+			out = append(out, it)
+		}
+	}
+	return out, nil
+}
+
+// R30.6
+func TestDueSourceInterface(t *testing.T) {
+	fee := int64(5000)
+	var src bills.DueSource = fakeSource{items: []bills.Item{
+		{ID: "i1", Name: "loan", Due: "2026-12-30", Amount: 150000, Currency: "COP", Direction: "outflow", Source: "debts", LateFee: &fee, Paid: false},
+		{ID: "i2", Name: "loan", Due: "2026-11-30", Amount: 150000, Currency: "COP", Direction: "outflow", Source: "debts", Paid: true},
+	}}
+	got, err := src.Due(context.Background(), "2026-11-01", "2026-12-31")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("Due = %v, %v; want both items, paid and unpaid", got, err)
+	}
+	if got[0].Paid || !got[1].Paid || got[0].LateFee == nil || *got[0].LateFee != 5000 || got[0].AutoDebit {
+		t.Fatalf("items = %+v", got)
 	}
 }
