@@ -426,7 +426,7 @@ func TestPullErrorKeepsCopies(t *testing.T) { // R35.7b
 			if code > 0 {
 				e.srv.set(func(s *fakeServer) { s.status = code })
 			} else {
-				e.srv.Server.Close()
+				e.srv.Close()
 			}
 			res, err := e.pull()
 			e.assertRejected(before, res, err)

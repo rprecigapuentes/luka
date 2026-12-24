@@ -119,7 +119,7 @@ func buildLedger(t *testing.T, writes int) ledger {
 func ledgers(t *testing.T) (low, mid, high ledger) {
 	t.Helper()
 	low, mid, high = buildLedger(t, 1), buildLedger(t, 3), buildLedger(t, 5)
-	if !(low.revision < mid.revision && mid.revision < high.revision) {
+	if low.revision >= mid.revision || mid.revision >= high.revision {
 		t.Fatalf("test ledgers do not have growing revisions: %d %d %d", low.revision, mid.revision, high.revision)
 	}
 	return
@@ -264,7 +264,7 @@ func newServer(t *testing.T, l ledger) *fakeServer {
 	t.Helper()
 	s := &fakeServer{body: l.archive, hash: l.sha, done: make(chan struct{})}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serveHTTP))
-	t.Cleanup(s.Server.Close)
+	t.Cleanup(s.Close)
 	t.Cleanup(func() { close(s.done) }) // runs before Close: LIFO
 	return s
 }
