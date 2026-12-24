@@ -302,11 +302,27 @@ func (s *Store) AddTransaction(ctx context.Context, t ledger.Transaction, key, s
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if err := insertTransaction(ctx, tx, t, key, source, createdAt); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// dbtx is what *sql.DB and *sql.Tx share, so one body serves both.
+type dbtx interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// insertTransaction writes a transaction and its entries through q; the caller
+// owns the SQL transaction.
+func insertTransaction(ctx context.Context, q dbtx, t ledger.Transaction, key, source string, createdAt time.Time) error {
 	var cat any
 	if t.Kind != ledger.Transfer && t.Category != "" {
 		cat = t.Category
 	}
-	_, err = tx.ExecContext(ctx,
+	_, err := q.ExecContext(ctx,
 		`INSERT INTO transactions (id, date, kind, description, idempotency_key, source, created_at, updated_at)
 		 VALUES (?,?,?,?,?,?,?,?)`,
 		t.ID, t.Date.String(), string(t.Kind), t.Description, key, source, createdAt.UTC().Format(time.RFC3339Nano), createdAt.UTC().Format(time.RFC3339Nano))
@@ -317,23 +333,27 @@ func (s *Store) AddTransaction(ctx context.Context, t ledger.Transaction, key, s
 		return err
 	}
 	for _, e := range t.Entries {
-		if _, err := tx.ExecContext(ctx,
+		if _, err := q.ExecContext(ctx,
 			`INSERT INTO entries (transaction_id, account_id, amount, currency, category_id) VALUES (?,?,?,?,?)`,
 			t.ID, e.AccountID, e.Amount.Minor(), string(e.Amount.Currency()), cat); err != nil {
 			return err
 		}
 	}
-	return tx.Commit()
+	return nil
 }
 
 const txCols = `id, date, kind, description, (SELECT e.category_id FROM entries e WHERE e.transaction_id=transactions.id ORDER BY e.id LIMIT 1), idempotency_key, source, voided_at, void_reason, created_at`
 
 func (s *Store) loadEntries(ctx context.Context, recs []Record) error {
+	return loadEntriesFrom(ctx, s.db, recs)
+}
+
+func loadEntriesFrom(ctx context.Context, q dbtx, recs []Record) error {
 	idx := map[string]int{}
 	for i, r := range recs {
 		idx[r.ID] = i
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT transaction_id, account_id, amount, currency FROM entries ORDER BY id`)
+	rows, err := q.QueryContext(ctx, `SELECT transaction_id, account_id, amount, currency FROM entries ORDER BY id`)
 	if err != nil {
 		return err
 	}
@@ -376,7 +396,11 @@ func scanRecord(r scanner) (Record, error) {
 }
 
 func (s *Store) records(ctx context.Context, where string, args ...any) ([]Record, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+txCols+` FROM transactions `+where+` ORDER BY date, seq`, args...)
+	return recordsFrom(ctx, s.db, where, args...)
+}
+
+func recordsFrom(ctx context.Context, q dbtx, where string, args ...any) ([]Record, error) {
+	rows, err := q.QueryContext(ctx, `SELECT `+txCols+` FROM transactions `+where+` ORDER BY date, seq`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -396,7 +420,7 @@ func (s *Store) records(ctx context.Context, where string, args ...any) ([]Recor
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	if err := s.loadEntries(ctx, out); err != nil {
+	if err := loadEntriesFrom(ctx, q, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -418,7 +442,11 @@ func (s *Store) TransactionByKey(ctx context.Context, key string) (Record, error
 }
 
 func (s *Store) one(ctx context.Context, where string, arg any) (Record, error) {
-	recs, err := s.records(ctx, where, arg)
+	return oneFrom(ctx, s.db, where, arg)
+}
+
+func oneFrom(ctx context.Context, q dbtx, where string, arg any) (Record, error) {
+	recs, err := recordsFrom(ctx, q, where, arg)
 	if err != nil {
 		return Record{}, err
 	}
@@ -428,18 +456,46 @@ func (s *Store) one(ctx context.Context, where string, arg any) (Record, error) 
 	return recs[0], nil
 }
 
-// VoidTransaction marks a transaction voided; the row and entries stay.
+// ErrLinkedToPayment means a transaction is linked to a non-voided obligation
+// payment and can only be voided by voiding that payment.
+var ErrLinkedToPayment = errors.New("store: transaction is linked to an obligation payment")
+
+// VoidTransaction marks a transaction voided; the row and entries stay. It
+// refuses (ErrLinkedToPayment) a transaction linked to a non-voided obligation
+// payment; the check and the void share one SQL transaction.
 func (s *Store) VoidTransaction(ctx context.Context, id, reason string, at time.Time) error {
-	rec, err := s.Transaction(ctx, id)
+	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
+	defer func() { _ = tx.Rollback() }()
+	rec, err := oneFrom(ctx, tx, "WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if _, err := rec.Void(reason, at); err != nil {
+		return err
+	}
+	var linked int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM obligation_payments WHERE transaction_id = ? AND voided_at IS NULL`, id).Scan(&linked); err != nil {
+		return err
+	}
+	if linked > 0 {
+		return fmt.Errorf("%w: %s", ErrLinkedToPayment, id)
+	}
+	if err := voidTransaction(ctx, tx, rec, reason, at); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func voidTransaction(ctx context.Context, q dbtx, rec Record, reason string, at time.Time) error {
 	v, err := rec.Void(reason, at)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `UPDATE transactions SET voided_at = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL`,
-		v.VoidedAt.UTC().Format(time.RFC3339Nano), v.VoidReason, id)
+	_, err = q.ExecContext(ctx, `UPDATE transactions SET voided_at = ?, void_reason = ? WHERE id = ? AND voided_at IS NULL`,
+		v.VoidedAt.UTC().Format(time.RFC3339Nano), v.VoidReason, rec.ID)
 	return err
 }
 
