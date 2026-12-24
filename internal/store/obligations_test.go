@@ -80,7 +80,7 @@ func TestObligationTxAccountState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	now := time.Now()
 	check := func(wantArchived bool) {
 		t.Helper()

@@ -356,7 +356,7 @@ func TestObligationAccountRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
+	defer func() { _ = raw.Close() }()
 	if _, err := raw.Exec(`UPDATE accounts SET archived_at = '2026-12-10T00:00:00Z' WHERE id = 'old'`); err != nil {
 		t.Fatal(err)
 	}
