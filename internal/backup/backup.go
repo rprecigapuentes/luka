@@ -99,8 +99,16 @@ type Options struct {
 	Client *http.Client
 	// Logger receives progress lines, never the token; nil discards.
 	Logger *slog.Logger
+	// AckURL is the full URL of the acknowledgement endpoint, the export URL
+	// plus "/ack" (for example https://host/v1/export/ack). When it is not
+	// empty and Ack is nil, a verified copy is acknowledged by a POST there
+	// with the same bearer token (R37.1), and an acknowledgement that failed
+	// is retried when today's copy already exists (R37.1c). Empty means no
+	// network acknowledgement; the CLI always sets it.
+	AckURL string
 	// Ack is called once after a verified copy is in place. Nil-safe. Its
-	// error never fails the pull (R37.1b).
+	// error never fails the pull (R37.1b). When set it is used instead of the
+	// network acknowledgement.
 	Ack func(context.Context, AckInfo) error
 	// Timeout bounds the whole pull; zero means DefaultTimeout.
 	Timeout time.Duration

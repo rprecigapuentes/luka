@@ -101,8 +101,8 @@ func migrateFixture(t *testing.T) *Store {
 // R12.1
 func TestMigrate3To4(t *testing.T) {
 	s := migrateFixture(t)
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(6) {
-		t.Fatalf("version=%v, want 6", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
+		t.Fatalf("version=%v, want 7", got)
 	}
 	for _, name := range []string{"accounts", "categories", "transactions", "entries", "allowance_rules", "import_batches", "balance_assertions", "changes", "idempotency_records", "preview_tokens", "api_tokens"} {
 		if got := scalar(t, s, fmt.Sprintf("SELECT strict FROM pragma_table_list WHERE name='%s'", name)); got != int64(1) {
@@ -394,7 +394,7 @@ func TestTimestampFormat(t *testing.T) {
 // R12.8c
 func TestDateFormat(t *testing.T) {
 	s := migrateFixture(t)
-	if scalar(t, s, "SELECT version FROM schema_meta") != int64(6) {
+	if scalar(t, s, "SELECT version FROM schema_meta") != int64(7) {
 		t.Fatal("migration not applied")
 	}
 	for _, pair := range [][2]string{{"accounts", "opening_date"}, {"transactions", "date"}, {"allowance_rules", "starts_on"}} {

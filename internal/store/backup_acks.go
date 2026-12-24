@@ -1,0 +1,94 @@
+package store
+
+import "context"
+
+// Retention of the backup tables (R37.2c, R37.2f).
+const (
+	// ServedExportsKept is how many served_exports rows are kept.
+	ServedExportsKept = 100
+	// BackupAcksKept is how many backup_acks rows are kept.
+	BackupAcksKept = 100
+)
+
+// BackupAck is a stored backup_acks row. Timestamps are RFC 3339 strings in
+// UTC (RFC3339Nano). CreatedAt is the server's receipt time; VerifiedAt is the
+// client's own claim, kept for information only. ID is set by the database.
+type BackupAck struct {
+	ID                                     int64
+	Machine, SHA256, VerifiedAt, CreatedAt string
+}
+
+// RecordServedExport remembers that this server served the archive with the
+// given sha256 (lowercase hex) at servedAt. Recording a hash already present
+// is not an error and refreshes its served_at. After the insert only the
+// ServedExportsKept newest rows (by served_at, then insertion order) remain.
+func (s *Store) RecordServedExport(ctx context.Context, sha256 string, servedAt string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO served_exports (sha256, served_at) VALUES (?, ?)
+		ON CONFLICT(sha256) DO UPDATE SET served_at = excluded.served_at`, sha256, servedAt); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM served_exports WHERE rowid NOT IN
+		(SELECT rowid FROM served_exports ORDER BY served_at DESC, rowid DESC LIMIT ?)`, ServedExportsKept); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// ServedExport reports whether sha256 is in served_exports.
+func (s *Store) ServedExport(ctx context.Context, sha256 string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM served_exports WHERE sha256 = ?`, sha256).Scan(&n)
+	return n > 0, err
+}
+
+// AddBackupAck stores a. When a row with the same machine and archive sha256
+// already exists nothing is stored and stored is false (R37.2d). After an
+// insert only the BackupAcksKept newest rows (by id) remain. The caller checks
+// ServedExport first; AddBackupAck does not.
+func (s *Store) AddBackupAck(ctx context.Context, a BackupAck) (stored bool, err error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM backup_acks WHERE machine = ? AND archive_sha256 = ?`,
+		a.Machine, a.SHA256).Scan(&n); err != nil {
+		return false, err
+	}
+	if n > 0 {
+		return false, nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO backup_acks (machine, archive_sha256, verified_at, created_at) VALUES (?, ?, ?, ?)`,
+		a.Machine, a.SHA256, a.VerifiedAt, a.CreatedAt); err != nil {
+		return false, err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM backup_acks WHERE id NOT IN
+		(SELECT id FROM backup_acks ORDER BY id DESC LIMIT ?)`, BackupAcksKept); err != nil {
+		return false, err
+	}
+	return true, tx.Commit()
+}
+
+// BackupAcks lists the stored acknowledgements, oldest first (by id).
+func (s *Store) BackupAcks(ctx context.Context) ([]BackupAck, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, machine, archive_sha256, verified_at, created_at FROM backup_acks ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []BackupAck
+	for rows.Next() {
+		var a BackupAck
+		if err := rows.Scan(&a.ID, &a.Machine, &a.SHA256, &a.VerifiedAt, &a.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
