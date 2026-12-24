@@ -1,9 +1,11 @@
 package backup
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -76,6 +78,10 @@ type puller struct {
 	client  *http.Client
 	h       Hooks
 	warn    []string
+	// ackWarn holds acknowledgement failures: reported to the caller but not
+	// recorded as last_failure, which last_ack covers.
+	ackWarn []string
+	lastAck *stateAck
 }
 
 // Pull downloads, verifies and rotates one copy. See the package comment.
@@ -140,7 +146,11 @@ func Pull(ctx context.Context, o Options) (Result, error) {
 	todayName := "luka-" + day + ".tar"
 	if _, err := os.Stat(filepath.Join(o.Dir, "daily", todayName)); err == nil {
 		p.log.Info("today's copy exists", "file", todayName)
-		return Result{Skipped: true, File: todayName, Message: "today's copy " + todayName + " already exists; nothing to do"}, nil
+		res := Result{Skipped: true, File: todayName, Message: "today's copy " + todayName + " already exists; nothing to do"}
+		p.retryAck(ctx, todayName)
+		res.Warnings = append(res.Warnings, p.warn...)
+		res.Warnings = append(res.Warnings, p.ackWarn...)
+		return res, nil
 	}
 
 	res, err := p.run(ctx)
@@ -155,6 +165,9 @@ func Pull(ctx context.Context, o Options) (Result, error) {
 	}
 	st.LastGood = &stateGood{Time: p.now.Format(time.RFC3339), File: res.File, Revision: res.Revision, SHA256: res.SHA256}
 	st.LastFailure = nil
+	if p.lastAck != nil {
+		st.LastAck = p.lastAck
+	}
 	if len(p.warn) > 0 {
 		st.LastFailure = &stateProblem{Time: p.now.Format(time.RFC3339), Message: strings.Join(p.warn, "; ")}
 	}
@@ -162,7 +175,86 @@ func Pull(ctx context.Context, o Options) (Result, error) {
 		p.warn = append(p.warn, "state.json not written: "+werr.Error())
 	}
 	res.Warnings = append(res.Warnings, p.warn...)
+	res.Warnings = append(res.Warnings, p.ackWarn...)
 	return res, nil
+}
+
+// ackEnabled says whether this pull acknowledges at all (R37.1).
+func (p *puller) ackEnabled() bool { return p.o.Ack != nil || p.o.AckURL != "" }
+
+// acknowledge sends the acknowledgement of the archive sha verified at at, by
+// the hook when set and by the network otherwise, and records the outcome in
+// p.lastAck. A failure never fails the pull (R37.1b).
+func (p *puller) acknowledge(ctx context.Context, sha string, verified time.Time) {
+	info := AckInfo{Machine: p.machine, SHA256: sha, VerifiedAt: verified}
+	var err error
+	if p.o.Ack != nil {
+		err = p.o.Ack(ctx, info)
+	} else {
+		err = p.postAck(ctx, info)
+	}
+	a := &stateAck{Time: p.now.Format(time.RFC3339), OK: err == nil, SHA256: sha}
+	if err != nil {
+		a.Message = strings.ReplaceAll(err.Error(), p.token, "[token]")
+		p.ackWarn = append(p.ackWarn, "acknowledgement failed: "+a.Message)
+	}
+	p.lastAck = a
+}
+
+// retryAck acknowledges today's copy again when state.json records a failed
+// acknowledgement of exactly that copy, using the original verification time
+// (R37.1c). It never downloads and never fails.
+func (p *puller) retryAck(ctx context.Context, todayName string) {
+	if !p.ackEnabled() {
+		return
+	}
+	st := loadState(p.o.Dir)
+	if st.LastAck == nil || st.LastAck.OK || st.LastGood == nil ||
+		st.LastGood.File != todayName || st.LastAck.SHA256 != st.LastGood.SHA256 {
+		return
+	}
+	verified, err := time.Parse(time.RFC3339, st.LastGood.Time)
+	if err != nil {
+		return
+	}
+	p.acknowledge(ctx, st.LastGood.SHA256, verified)
+	st.LastAck = p.lastAck
+	if err := writeState(p.o.Dir, st); err != nil {
+		p.log.Warn("state.json not written", "error", err)
+		p.ackWarn = append(p.ackWarn, "state.json not written: "+err.Error())
+	}
+}
+
+// postAck sends the acknowledgement to AckURL with the bearer token only in
+// the header. Any 2xx answer is success.
+func (p *puller) postAck(ctx context.Context, a AckInfo) error {
+	body, err := json.Marshal(map[string]string{
+		"machine": a.Machine, "archive_sha256": a.SHA256, "verified_at": a.VerifiedAt.Format(time.RFC3339),
+	})
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, p.o.AckURL, bytes.NewReader(body))
+	if err != nil {
+		return errors.New("bad acknowledgement URL")
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	resp, err := p.client.Do(req)
+	if err != nil {
+		var ue *url.Error
+		if errors.As(err, &ue) {
+			err = ue.Err // the URL is not needed in the message
+		}
+		return fmt.Errorf("request failed: %w", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return fmt.Errorf("the server answered %s", resp.Status)
+	}
+	return nil
 }
 
 // cleanStale removes the temporaries of an earlier run; the caller holds the lock.
@@ -305,10 +397,8 @@ func (p *puller) run(ctx context.Context) (Result, error) {
 	p.retain(daily, dailyRe, DailyKept)
 	p.retain(filepath.Join(dir, "monthly"), monthlyRe, MonthlyKept)
 
-	if p.o.Ack != nil {
-		if err := p.o.Ack(ctx, AckInfo{Machine: p.machine, SHA256: sha, VerifiedAt: p.now}); err != nil {
-			p.warn = append(p.warn, "acknowledgement failed: "+err.Error())
-		}
+	if p.ackEnabled() {
+		p.acknowledge(ctx, sha, p.now)
 	}
 	res.Downloaded = true
 	res.Message = fmt.Sprintf("downloaded %s (revision %d, sha256 %s)", name, m.Revision, sha)

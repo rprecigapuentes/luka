@@ -1,6 +1,7 @@
 package httpserver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/rprecigapuentes/luka/internal/export"
 	"github.com/rprecigapuentes/luka/internal/pat"
+	"github.com/rprecigapuentes/luka/internal/store"
 )
 
 // Limits of the /v1 routes (R34.11, R34.11b).
@@ -152,6 +155,7 @@ func (s *Server) v1(exportOK bool, h http.Handler) http.Handler {
 
 func (s *Server) v1Routes(extra []v1Route) {
 	s.mux.Handle("GET /v1/export", s.v1(true, http.HandlerFunc(s.handleExport)))
+	s.mux.Handle("POST /v1/export/ack", s.v1(true, http.HandlerFunc(s.handleExportAck)))
 	for _, rt := range extra {
 		s.mux.Handle(rt.pattern, s.v1(false, rt.handler))
 	}
@@ -189,6 +193,13 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	if s.exportHook != nil {
 		s.exportHook(f.Name())
 	}
+	// Remember the hash before the body goes out, so an acknowledgement that
+	// arrives right after the download finds it (R37.2).
+	if err := s.db.RecordServedExport(r.Context(), info.SHA256, start.UTC().Format(time.RFC3339Nano)); err != nil {
+		s.log.Error("export: record served hash", "error", err.Error())
+		problem(w, http.StatusInternalServerError, "internal", "Internal error", "The archive could not be built.")
+		return
+	}
 	// Logged before the body goes out so the record exists when the client has
 	// read the last byte; duration is the time to build the archive.
 	s.log.Info("export", "token_id", patFrom(r.Context()).ID, "bytes", info.Bytes, "duration", s.now().Sub(start))
@@ -199,6 +210,88 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	h.Set("X-Luka-Archive-SHA256", info.SHA256)
 	w.WriteHeader(http.StatusOK)
 	_, _ = io.Copy(w, f)
+}
+
+const (
+	ackBodyMax = 4 << 10
+)
+
+var (
+	ackMachineRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+	ackSHARe     = regexp.MustCompile(`^[0-9a-f]{64}$`)
+)
+
+// handleExportAck stores the acknowledgement of a verified copy (R37.2): the
+// archive hash must be one this server served, and the receipt time is the
+// server's clock.
+func (s *Server) handleExportAck(w http.ResponseWriter, r *http.Request) {
+	bad := func(detail string) {
+		problem(w, http.StatusBadRequest, "invalid_argument", "Invalid argument", detail)
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, ackBodyMax+1))
+	if err != nil {
+		bad("The request body could not be read.")
+		return
+	}
+	if len(raw) > ackBodyMax {
+		bad("The request body is larger than 4 KiB.")
+		return
+	}
+	var in struct {
+		Machine    *string `json:"machine"`
+		SHA256     *string `json:"archive_sha256"`
+		VerifiedAt *string `json:"verified_at"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&in); err != nil {
+		bad("The body must be a JSON object with machine, archive_sha256 and verified_at.")
+		return
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		bad("The body must hold a single JSON object.")
+		return
+	}
+	switch {
+	case in.Machine == nil || !ackMachineRe.MatchString(*in.Machine):
+		bad("machine must be 1 to 64 characters of A-Z a-z 0-9 . _ -")
+		return
+	case in.SHA256 == nil || !ackSHARe.MatchString(*in.SHA256):
+		bad("archive_sha256 must be 64 lowercase hexadecimal characters.")
+		return
+	case in.VerifiedAt == nil:
+		bad("verified_at is required.")
+		return
+	}
+	vt, err := time.Parse(time.RFC3339Nano, *in.VerifiedAt)
+	if err != nil {
+		bad("verified_at must be an RFC 3339 time with a zone.")
+		return
+	}
+	served, err := s.db.ServedExport(r.Context(), *in.SHA256)
+	if err != nil {
+		s.log.Error("ack: lookup", "error", err.Error())
+		problem(w, http.StatusInternalServerError, "internal", "Internal error", "The request could not be processed.")
+		return
+	}
+	if !served {
+		bad("This server did not serve an archive with that archive_sha256.")
+		return
+	}
+	_, err = s.db.AddBackupAck(r.Context(), store.BackupAck{
+		Machine: *in.Machine, SHA256: *in.SHA256,
+		VerifiedAt: vt.UTC().Format(time.RFC3339Nano), CreatedAt: s.now().UTC().Format(time.RFC3339Nano),
+	})
+	if err != nil {
+		s.log.Error("ack: store", "error", err.Error())
+		problem(w, http.StatusInternalServerError, "internal", "Internal error", "The request could not be processed.")
+		return
+	}
+	s.log.Info("backup ack", "token_id", patFrom(r.Context()).ID, "machine", *in.Machine)
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, `{"status":"ok"}`+"\n")
 }
 
 // removeStaleExports deletes the archives a crash left in dir.

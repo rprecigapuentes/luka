@@ -62,7 +62,8 @@ func backupPull(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	res, err := backup.Pull(ctx, backup.Options{URL: *u, TokenFile: *tokenFile, Dir: *dir, Machine: *machine, AcceptRegression: *accept})
+	res, err := backup.Pull(ctx, backup.Options{URL: *u, TokenFile: *tokenFile, Dir: *dir, Machine: *machine, AcceptRegression: *accept,
+		AckURL: strings.TrimRight(*u, "/") + "/ack"})
 	for _, w := range res.Warnings {
 		_, _ = fmt.Fprintf(stderr, "luka: backup: warning: %s\n", w)
 	}

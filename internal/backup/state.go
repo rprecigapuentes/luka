@@ -19,9 +19,19 @@ type stateProblem struct {
 	Message string `json:"message"`
 }
 
+// stateAck records the last acknowledgement attempt (R37.1b, R37.1c). Message
+// never holds the token.
+type stateAck struct {
+	Time    string `json:"time"`
+	OK      bool   `json:"ok"`
+	Message string `json:"message,omitempty"`
+	SHA256  string `json:"sha256"`
+}
+
 type stateDoc struct {
 	LastGood    *stateGood    `json:"last_good,omitempty"`
 	LastFailure *stateProblem `json:"last_failure,omitempty"`
+	LastAck     *stateAck     `json:"last_ack,omitempty"`
 }
 
 // loadState reads D/state.json; a missing or corrupt file is an empty state.
