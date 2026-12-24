@@ -604,7 +604,7 @@ func TestWriteAfterImportMonotonic(t *testing.T) {
 // R12.13
 func TestExportExcludesSecrets(t *testing.T) {
 	src, raw := migrationSource(t)
-	rawExec(t, raw, `INSERT INTO api_tokens VALUES ('synthetic-api-secret','read','2026-12-22T10:00:00Z',NULL,NULL);
+	rawExec(t, raw, `INSERT INTO api_tokens (id,hash,scope,created_at) VALUES ('synthetic-token-id','synthetic-api-secret','read','2026-12-22T10:00:00Z');
  INSERT INTO preview_tokens VALUES ('synthetic-preview-secret','import','synthetic-input','write','2026-12-23T10:00:00Z',NULL);
  INSERT INTO idempotency_records VALUES ('synthetic-idempotency-secret','create','synthetic-request',201,'{}','2026-12-22T10:00:00Z');
  INSERT INTO oauth_clients VALUES ('synthetic-oauth-secret','Synthetic','[]','2026-12-22T10:00:00Z');`)

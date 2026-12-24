@@ -407,7 +407,7 @@ func TestImportWithoutChecksums(t *testing.T) {
 // this covers the archive.
 func TestArchiveExcludesSecrets(t *testing.T) {
 	src, raw := billsSource(t)
-	rawExec(t, raw, `INSERT INTO api_tokens VALUES ('synthetic-api-secret','read','2026-12-22T10:00:00Z',NULL,NULL);
+	rawExec(t, raw, `INSERT INTO api_tokens (id,hash,scope,created_at) VALUES ('synthetic-token-id','synthetic-api-secret','read','2026-12-22T10:00:00Z');
  INSERT INTO preview_tokens VALUES ('synthetic-preview-secret','import','synthetic-input','write','2026-12-23T10:00:00Z',NULL);
  INSERT INTO oauth_clients VALUES ('synthetic-oauth-secret','Synthetic','[]','2026-12-22T10:00:00Z');`)
 	data, _ := archiveOf(t, src)

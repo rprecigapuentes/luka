@@ -3,17 +3,19 @@
 // `luka_pat_` + 32 random bytes in base64url, stored only as a SHA-256 hash,
 // scoped, expiring and revocable. `luka token` and the `/v1` middleware of
 // httpserver are thin callers of this package.
-//
-// STUB (BK-T3, tests first): every operation returns an error until the
-// implementation task fills it in. The types, constants and signatures are
-// the contract internal/pat/pat_test.go and the other BK-T3 tests rely on.
 package pat
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/hex"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
+	"github.com/rprecigapuentes/luka/internal/auth"
 	"github.com/rprecigapuentes/luka/internal/store"
 )
 
@@ -73,32 +75,124 @@ func New(db *store.Store, opts ...Option) *Service {
 	return s
 }
 
-var errNotImplemented = errors.New("not implemented")
-
 // Create issues a token of the given scope that expires `days` days after the
 // clock's now. It returns the token itself, shown to the owner once, and the
 // stored row. Only ScopeExport is accepted (ErrScope otherwise, nothing
 // stored); days must be positive. The row stores the lowercase hex SHA-256 of
 // the whole token string (auth.HashToken) and a generated id.
 func (s *Service) Create(ctx context.Context, scope string, days int, label string) (token string, t Token, err error) {
-	return "", Token{}, errNotImplemented
+	if scope != ScopeExport {
+		return "", Token{}, fmt.Errorf("%w: %q (this phase issues only %q)", ErrScope, scope, ScopeExport)
+	}
+	if days <= 0 {
+		return "", Token{}, errors.New("pat: days must be positive")
+	}
+	secret, err := randomBytes(32)
+	if err != nil {
+		return "", Token{}, err
+	}
+	idb, err := randomBytes(16)
+	if err != nil {
+		return "", Token{}, err
+	}
+	token = Prefix + base64.RawURLEncoding.EncodeToString(secret)
+	now := s.now().UTC()
+	exp := now.Add(time.Duration(days) * 24 * time.Hour)
+	t = Token{ID: hex.EncodeToString(idb), Label: label, Scope: scope, CreatedAt: now, ExpiresAt: &exp}
+	err = s.db.AddAPIToken(ctx, store.APIToken{ID: t.ID, Label: label, Hash: auth.HashToken(token), Scope: scope,
+		CreatedAt: now.Format(time.RFC3339Nano), ExpiresAt: exp.Format(time.RFC3339Nano)})
+	if err != nil {
+		return "", Token{}, err
+	}
+	return token, t, nil
+}
+
+func randomBytes(n int) ([]byte, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return nil, fmt.Errorf("pat: random: %w", err)
+	}
+	return b, nil
+}
+
+func fromRow(r store.APIToken) (Token, error) {
+	t := Token{ID: r.ID, Label: r.Label, Scope: r.Scope}
+	var err error
+	if t.CreatedAt, err = time.Parse(time.RFC3339Nano, r.CreatedAt); err != nil {
+		return Token{}, fmt.Errorf("pat: created_at of %s: %w", r.ID, err)
+	}
+	if r.ExpiresAt != "" {
+		e, err := time.Parse(time.RFC3339Nano, r.ExpiresAt)
+		if err != nil {
+			return Token{}, fmt.Errorf("pat: expires_at of %s: %w", r.ID, err)
+		}
+		t.ExpiresAt = &e
+	}
+	if r.RevokedAt != "" {
+		v, err := time.Parse(time.RFC3339Nano, r.RevokedAt)
+		if err != nil {
+			return Token{}, fmt.Errorf("pat: revoked_at of %s: %w", r.ID, err)
+		}
+		t.RevokedAt = &v
+	}
+	return t, nil
 }
 
 // List returns every token, oldest first. It carries no hash and no token.
 func (s *Service) List(ctx context.Context) ([]Token, error) {
-	return nil, errNotImplemented
+	rows, err := s.db.APITokens(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Token, 0, len(rows))
+	for _, r := range rows {
+		t, err := fromRow(r)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, nil
 }
 
 // Revoke marks the token revoked at the clock's now. An unknown id is
 // ErrUnknownID and changes nothing. Revoking a revoked token succeeds and
 // keeps its first revocation time.
 func (s *Service) Revoke(ctx context.Context, id string) error {
-	return errNotImplemented
+	err := s.db.RevokeAPIToken(ctx, id, s.now().UTC().Format(time.RFC3339Nano))
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("%w: %q", ErrUnknownID, id)
+	}
+	return err
 }
 
 // Authenticate resolves a bearer token string to its row. It fails with
 // ErrInvalidToken (empty, wrong prefix, unknown), ErrExpired or ErrRevoked;
 // the caller maps all three to the same 401.
 func (s *Service) Authenticate(ctx context.Context, token string) (Token, error) {
-	return Token{}, errNotImplemented
+	body, ok := strings.CutPrefix(token, Prefix)
+	if !ok || len(body) != 43 {
+		return Token{}, ErrInvalidToken
+	}
+	if raw, err := base64.RawURLEncoding.Strict().DecodeString(body); err != nil || len(raw) != 32 {
+		return Token{}, ErrInvalidToken
+	}
+	row, err := s.db.APITokenByHash(ctx, auth.HashToken(token))
+	if errors.Is(err, store.ErrNotFound) {
+		return Token{}, ErrInvalidToken
+	}
+	if err != nil {
+		return Token{}, err
+	}
+	t, err := fromRow(row)
+	if err != nil {
+		return Token{}, err
+	}
+	if t.RevokedAt != nil {
+		return t, ErrRevoked
+	}
+	if t.ExpiresAt != nil && !t.ExpiresAt.After(s.now()) {
+		return t, ErrExpired
+	}
+	return t, nil
 }
