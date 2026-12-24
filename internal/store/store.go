@@ -147,7 +147,7 @@ func (s *Store) apply(ctx context.Context, version int, script string) (err erro
 	if _, err = tx.ExecContext(ctx, `UPDATE schema_meta SET version = ?`, version); err != nil {
 		return err
 	}
-	if version == 4 {
+	if version >= 4 {
 		rows, e := tx.QueryContext(ctx, `PRAGMA foreign_key_check`)
 		if e != nil {
 			return e
@@ -527,7 +527,7 @@ type Snapshot struct {
 	Tables   map[string][]map[string]any
 }
 
-var snapshotTables = []string{"accounts", "categories", "import_batches", "transactions", "entries", "allowance_rules", "balance_assertions", "changes"}
+var snapshotTables = []string{"accounts", "categories", "import_batches", "transactions", "entries", "allowance_rules", "balance_assertions", "changes", "obligations", "obligation_payments"}
 
 // Snapshot reads every stored field of the exportable tables consistently.
 func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {

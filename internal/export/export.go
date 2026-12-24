@@ -36,7 +36,7 @@ type TableInfo struct {
 	Rows int    `json:"rows"`
 }
 
-var tableNames = []string{"accounts", "categories", "transactions", "entries", "allowance_rules", "import_batches", "balance_assertions", "changes"}
+var tableNames = []string{"accounts", "categories", "transactions", "entries", "allowance_rules", "import_batches", "balance_assertions", "changes", "obligations", "obligation_payments"}
 
 func writeJSON(path string, v any) error {
 	b, err := json.MarshalIndent(v, "", "  ")
@@ -46,14 +46,24 @@ func writeJSON(path string, v any) error {
 	return os.WriteFile(path, append(b, '\n'), 0600)
 }
 
-func amountColumn(table string) string {
-	if table == "accounts" {
-		return "opening"
+// amountColumns lists the integer minor-unit columns a table exports as
+// decimal text. Nullable ones keep null as null.
+func amountColumns(table string) []string {
+	switch table {
+	case "accounts":
+		return []string{"opening"}
+	case "entries", "allowance_rules", "balance_assertions":
+		return []string{"amount"}
+	case "obligations":
+		return []string{"amount", "amount_min", "amount_max", "late_fee"}
+	case "obligation_payments":
+		return []string{"expected_amount"}
 	}
-	if table == "entries" || table == "allowance_rules" || table == "balance_assertions" {
-		return "amount"
-	}
-	return ""
+	return nil
+}
+
+func nullableAmount(table, col string) bool {
+	return table == "obligations" && col != "amount"
 }
 func currencies(data store.Snapshot) map[string]money.Currency {
 	out := map[string]money.Currency{}
@@ -64,16 +74,32 @@ func currencies(data store.Snapshot) map[string]money.Currency {
 	}
 	return out
 }
-func rowCurrency(table string, row map[string]any, accounts map[string]money.Currency) money.Currency {
-	if table == "balance_assertions" {
+
+// obligationCurrencies maps an obligation id to its currency.
+func obligationCurrencies(data store.Snapshot) map[string]money.Currency {
+	out := map[string]money.Currency{}
+	for _, o := range data.Tables["obligations"] {
+		id, _ := o["id"].(string)
+		cur, _ := o["currency"].(string)
+		out[id] = money.Currency(cur)
+	}
+	return out
+}
+
+func rowCurrency(table string, row map[string]any, accounts, obligations map[string]money.Currency) money.Currency {
+	switch table {
+	case "balance_assertions":
 		id, _ := row["account_id"].(string)
 		return accounts[id]
+	case "obligation_payments":
+		id, _ := row["obligation_id"].(string)
+		return obligations[id]
 	}
 	cur, _ := row["currency"].(string)
 	return money.Currency(cur)
 }
 
-// Export writes a consistent format-2 snapshot and its manifest. Only ledger
+// Export writes a consistent format-3 snapshot and its manifest. Only ledger
 // tables in the explicit allowlist are included.
 func Export(ctx context.Context, db *store.Store, dir string, now time.Time) error {
 	data, err := db.Snapshot(ctx)
@@ -87,17 +113,21 @@ func Export(ctx context.Context, db *store.Store, dir string, now time.Time) err
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
-	m := Manifest{Format: 2, SchemaVersion: version, ExportedAt: now.UTC().Format(time.RFC3339), Revision: data.Revision, Baseline: data.Baseline, Tables: map[string]TableInfo{}}
+	m := Manifest{Format: 3, SchemaVersion: version, ExportedAt: now.UTC().Format(time.RFC3339), Revision: data.Revision, Baseline: data.Baseline, Tables: map[string]TableInfo{}}
 	accounts := currencies(data)
+	obligations := obligationCurrencies(data)
 	for _, name := range tableNames {
 		rows := data.Tables[name]
-		if col := amountColumn(name); col != "" {
+		for _, col := range amountColumns(name) {
 			for _, row := range rows {
+				if row[col] == nil && nullableAmount(name, col) {
+					continue
+				}
 				minor, ok := row[col].(int64)
 				if !ok {
 					return fmt.Errorf("export: invalid %s.%s", name, col)
 				}
-				row[col] = money.FromMinor(minor, rowCurrency(name, row, accounts)).String()
+				row[col] = money.FromMinor(minor, rowCurrency(name, row, accounts, obligations)).String()
 			}
 		}
 		file := name + ".json"
@@ -140,7 +170,7 @@ func readTable(dir string, m Manifest, name string) ([]map[string]any, error) {
 	return rows, nil
 }
 
-// Import reads format 1 or 2 into an empty ledger in one SQL transaction.
+// Import reads format 1, 2 or 3 into an empty ledger in one SQL transaction.
 func Import(ctx context.Context, db *store.Store, dir string) error {
 	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
@@ -157,17 +187,18 @@ func Import(ctx context.Context, db *store.Store, dir string) error {
 	if m.SchemaVersion < 1 || m.SchemaVersion > v {
 		return fmt.Errorf("export: unsupported schema version %d", m.SchemaVersion)
 	}
-	if m.Format != 0 && m.Format != 1 && m.Format != 2 {
+	if m.Format != 0 && m.Format != 1 && m.Format != 2 && m.Format != 3 {
 		return fmt.Errorf("export: unsupported format %d", m.Format)
 	}
-	legacy := m.Format != 2
+	legacy := m.Format < 2
+	hasBills := m.Format == 3
 	data := store.Snapshot{Revision: m.Revision, Baseline: m.Baseline, Tables: map[string][]map[string]any{}}
 	if legacy {
 		data.Revision = 1
 		data.Baseline = 1
 	}
 	for i, name := range tableNames {
-		if legacy && i >= 5 {
+		if (legacy && i >= 5) || (!hasBills && i >= 8) {
 			data.Tables[name] = []map[string]any{}
 			continue
 		}
@@ -183,6 +214,7 @@ func Import(ctx context.Context, db *store.Store, dir string) error {
 		}
 	}
 	accounts := currencies(data)
+	obligations := obligationCurrencies(data)
 	for _, name := range tableNames {
 		for _, row := range data.Tables[name] {
 			// JSON numbers are accepted only as exact signed integers.
@@ -195,12 +227,15 @@ func Import(ctx context.Context, db *store.Store, dir string) error {
 					row[col] = i
 				}
 			}
-			if col := amountColumn(name); col != "" {
+			for _, col := range amountColumns(name) {
+				if row[col] == nil && nullableAmount(name, col) {
+					continue
+				}
 				text, ok := row[col].(string)
 				if !ok {
 					return fmt.Errorf("export: %s.%s must be decimal text", name, col)
 				}
-				cur, err := money.ParseCurrency(string(rowCurrency(name, row, accounts)))
+				cur, err := money.ParseCurrency(string(rowCurrency(name, row, accounts, obligations)))
 				if err != nil {
 					return err
 				}
@@ -279,12 +314,12 @@ func upgradeLegacy(data *store.Snapshot, exportedAt string) error {
 }
 
 func validateFormats(table string, row map[string]any) error {
-	for _, col := range []string{"date", "opening_date", "starts_on", "on_date", "created_at", "updated_at", "at"} {
+	for _, col := range []string{"date", "opening_date", "starts_on", "on_date", "due_date", "created_at", "updated_at", "at"} {
 		if value, ok := row[col]; ok && (value == nil || value == "") {
 			return fmt.Errorf("export: empty %s.%s", table, col)
 		}
 	}
-	for _, col := range []string{"date", "opening_date", "starts_on", "ends_on", "on_date"} {
+	for _, col := range []string{"date", "opening_date", "starts_on", "ends_on", "on_date", "due_on", "due_date", "paid_on"} {
 		if value, ok := row[col]; ok && value != nil && value != "" {
 			text, ok := value.(string)
 			if !ok {
@@ -307,6 +342,81 @@ func validateFormats(table string, row map[string]any) error {
 			}
 			if !strings.HasSuffix(text, "Z") {
 				row[col] = stamp.UTC().Format(time.RFC3339Nano)
+			}
+		}
+	}
+	return nil
+}
+
+// validateBills applies the service's rules to the imported obligations and
+// payments: valid dates, and a live payment links a non-voided expense (income
+// for an inflow obligation) whose entries are all in the obligation's currency.
+// A voided payment may link a voided transaction. Shape and uniqueness rules
+// are the database's CHECKs and unique indexes, which fail the restore.
+func validateBills(data store.Snapshot) error {
+	for _, r := range data.Tables["obligations"] {
+		id := text(r, "id")
+		if _, err := money.ParseCurrency(text(r, "currency")); err != nil {
+			return fmt.Errorf("export: obligation %s: %w", id, err)
+		}
+		for _, col := range []string{"starts_on", "ends_on", "due_on"} {
+			if v, ok := r[col]; ok && v != nil {
+				if _, err := ledger.ParseDate(text(r, col)); err != nil {
+					return fmt.Errorf("export: obligation %s.%s: %w", id, col, err)
+				}
+			}
+		}
+	}
+	obligations := map[string]map[string]any{}
+	for _, o := range data.Tables["obligations"] {
+		obligations[text(o, "id")] = o
+	}
+	txs := map[string]map[string]any{}
+	for _, t := range data.Tables["transactions"] {
+		txs[text(t, "id")] = t
+	}
+	entryCurrencies := map[string]map[string]bool{}
+	for _, e := range data.Tables["entries"] {
+		id := text(e, "transaction_id")
+		if entryCurrencies[id] == nil {
+			entryCurrencies[id] = map[string]bool{}
+		}
+		entryCurrencies[id][text(e, "currency")] = true
+	}
+	for _, p := range data.Tables["obligation_payments"] {
+		id := text(p, "id")
+		for _, col := range []string{"due_date", "paid_on"} {
+			if v, ok := p[col]; ok && v != nil {
+				if _, err := ledger.ParseDate(text(p, col)); err != nil {
+					return fmt.Errorf("export: payment %s.%s: %w", id, col, err)
+				}
+			}
+		}
+		ob, ok := obligations[text(p, "obligation_id")]
+		if !ok {
+			return fmt.Errorf("export: payment %s: unknown obligation", id)
+		}
+		txID := text(p, "transaction_id")
+		if p["transaction_id"] == nil || p["voided_at"] != nil {
+			continue
+		}
+		tx, ok := txs[txID]
+		if !ok {
+			return fmt.Errorf("export: payment %s: unknown transaction", id)
+		}
+		want := ledger.Expense
+		if text(ob, "direction") == "inflow" {
+			want = ledger.Income
+		}
+		if ledger.Kind(text(tx, "kind")) != want {
+			return fmt.Errorf("export: payment %s: transaction %s is not %s", id, txID, want)
+		}
+		if tx["voided_at"] != nil {
+			return fmt.Errorf("export: payment %s: transaction %s is voided", id, txID)
+		}
+		for cur := range entryCurrencies[txID] {
+			if cur != text(ob, "currency") {
+				return fmt.Errorf("export: payment %s: transaction %s is not in %s", id, txID, text(ob, "currency"))
 			}
 		}
 	}
@@ -382,5 +492,5 @@ func validateDomain(data store.Snapshot) error {
 			return fmt.Errorf("export: allowance rule: %w", err)
 		}
 	}
-	return nil
+	return validateBills(data)
 }
