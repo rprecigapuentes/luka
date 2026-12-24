@@ -1,0 +1,71 @@
+package service
+
+import (
+	"context"
+	"fmt"
+)
+
+// ReminderHorizonDays is how many days ahead the reminder lists outflows (R33.4).
+const ReminderHorizonDays = 3
+
+// ReminderData is the complete, uncapped due data the daily reminder needs
+// (R33.4d). Items are DueItemView values, sorted like the views (due date,
+// name, source, item id); settled (paid or skipped) items are left out.
+type ReminderData struct {
+	// Today is the service-location date, YYYY-MM-DD.
+	Today string
+	// DueToday are the outflows due today.
+	DueToday []DueItemView
+	// Overdue are the outflows due before today, within DefaultOverdueDays.
+	Overdue []DueItemView
+	// Upcoming are the outflows due in the next ReminderHorizonDays days (after today).
+	Upcoming []DueItemView
+	// Inflows are the unconfirmed inflows due today or overdue (within
+	// DefaultOverdueDays), each with a non-empty Question. Future inflows are never here.
+	Inflows []DueItemView
+	// Warnings names each due source that failed.
+	Warnings []string
+}
+
+// Empty reports whether there is nothing to report (R33.5).
+func (d *ReminderData) Empty() bool {
+	return d == nil || len(d.DueToday)+len(d.Overdue)+len(d.Upcoming)+len(d.Inflows) == 0
+}
+
+// ReminderItems returns the due data of the reminder, built from the complete
+// collection (obligations and registered due sources), not from the
+// UpcomingLimit-capped view. It writes nothing.
+func (s *Service) ReminderItems(ctx context.Context) (*ReminderData, error) {
+	today := s.Today()
+	c, err := s.collect(ctx, today.AddDays(-DefaultOverdueDays).String(), today.AddDays(ReminderHorizonDays).String())
+	if err != nil {
+		return nil, err
+	}
+	d := &ReminderData{Today: c.today, Warnings: c.warnings}
+	for _, r := range c.rows {
+		if r.settled {
+			continue
+		}
+		v := r.view
+		v.Status = ""
+		if v.Direction == "inflow" {
+			if v.Due > c.today {
+				continue // future income is never reminded (R33.4f)
+			}
+			if v.Question == "" {
+				v.Question = fmt.Sprintf("Did your %s come in?", v.Name)
+			}
+			d.Inflows = append(d.Inflows, v)
+			continue
+		}
+		switch {
+		case v.Due < c.today:
+			d.Overdue = append(d.Overdue, v)
+		case v.Due == c.today:
+			d.DueToday = append(d.DueToday, v)
+		default:
+			d.Upcoming = append(d.Upcoming, v)
+		}
+	}
+	return d, nil
+}

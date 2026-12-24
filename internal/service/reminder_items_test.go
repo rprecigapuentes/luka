@@ -1,0 +1,169 @@
+package service_test
+
+import (
+	"context"
+	"fmt"
+	"strings"
+	"testing"
+
+	"github.com/rprecigapuentes/luka/internal/bills"
+	"github.com/rprecigapuentes/luka/internal/service"
+)
+
+func (f obFixture) reminder(t *testing.T) *service.ReminderData {
+	t.Helper()
+	d, err := f.svc.ReminderItems(context.Background())
+	if err != nil {
+		t.Fatalf("ReminderItems: %v", err)
+	}
+	return d
+}
+
+func asInflow(in *service.ObligationInput) { in.Direction = "inflow" }
+
+// R33.4, R33.4b: the three outflow sections hold the right items, with the
+// fields the message needs. Today is 2026-12-23.
+func TestReminderItemsSections(t *testing.T) {
+	f := vSetup(t)
+	f.oneOffBill(t, "rent", "2026-12-23", "1200000", nil)
+	f.oneOffBill(t, "phone", "2026-12-20", "50000", nil)
+	f.oneOffBill(t, "gym", "2026-12-24", "80000", nil)
+	f.oneOffBill(t, "water", "2026-12-26", "30000", nil) // day 3: in
+	f.oneOffBill(t, "later", "2026-12-27", "30000", nil) // day 4: out
+	f.oneOffBill(t, "usd-sub", "2026-12-23", "9.99", func(in *service.ObligationInput) { in.Currency = "USD" })
+	d := f.reminder(t)
+	if d.Today != viewToday {
+		t.Fatalf("Today = %q", d.Today)
+	}
+	wantNames(t, "due today", d.DueToday, "rent", "usd-sub")
+	wantNames(t, "overdue", d.Overdue, "phone")
+	wantNames(t, "upcoming", d.Upcoming, "gym", "water")
+	wantNames(t, "inflows", d.Inflows)
+	rent := d.DueToday[0]
+	if rent.Amount != "1200000.00" || rent.Currency != "COP" || rent.Due != "2026-12-23" || rent.Direction != "outflow" || rent.DaysOverdue != 0 {
+		t.Fatalf("rent = %+v", rent)
+	}
+	if usd := d.DueToday[1]; usd.Amount != "9.99" || usd.Currency != "USD" {
+		t.Fatalf("usd = %+v", usd)
+	}
+	if ph := d.Overdue[0]; ph.DaysOverdue != 3 || ph.Name != "phone" {
+		t.Fatalf("phone = %+v", ph)
+	}
+}
+
+// R33.4e, R33.4f: unconfirmed inflows due today or overdue only, with a question.
+func TestReminderItemsInflows(t *testing.T) {
+	f := vSetup(t)
+	f.oneOffBill(t, "salary", "2026-12-23", "4500000", asInflow)
+	f.oneOffBill(t, "invoice", "2026-12-20", "800000", asInflow)
+	f.oneOffBill(t, "bonus", "2026-12-24", "100000", asInflow) // future: never listed
+	f.oneOffBill(t, "rent", "2026-12-23", "1200000", nil)
+	d := f.reminder(t)
+	wantNames(t, "inflows", d.Inflows, "invoice", "salary")
+	for _, it := range d.Inflows {
+		if it.Direction != "inflow" || it.Question == "" || !strings.HasSuffix(strings.TrimSpace(it.Question), "?") {
+			t.Fatalf("inflow %+v lacks a question", it)
+		}
+	}
+	for _, sec := range [][]service.DueItemView{d.DueToday, d.Overdue, d.Upcoming} {
+		for _, it := range sec {
+			if it.Direction == "inflow" {
+				t.Fatalf("inflow %q in an outflow section", it.Name)
+			}
+		}
+	}
+	wantNames(t, "due today", d.DueToday, "rent")
+}
+
+// R33.4g: overdue only within the 60-day default horizon.
+func TestReminderItemsOverdueHorizon(t *testing.T) {
+	f := vSetup(t)
+	f.oneOffBill(t, "edge", "2026-10-24", "1000", nil)   // 60 days: in
+	f.oneOffBill(t, "toofar", "2026-10-23", "1000", nil) // 61 days: out
+	f.oneOffBill(t, "edge-in", "2026-10-24", "1000", asInflow)
+	f.oneOffBill(t, "far-in", "2026-10-23", "1000", asInflow)
+	d := f.reminder(t)
+	wantNames(t, "overdue", d.Overdue, "edge")
+	wantNames(t, "inflows", d.Inflows, "edge-in")
+}
+
+// Settled items (paid or skipped) are not reminded.
+func TestReminderItemsSkipsSettled(t *testing.T) {
+	f := vSetup(t)
+	a := f.oneOffBill(t, "paid-bill", "2026-12-23", "1000", nil)
+	f.oneOffBill(t, "open-bill", "2026-12-23", "1000", nil)
+	b := f.oneOffBill(t, "got-salary", "2026-12-22", "1000", asInflow)
+	in := mp(a.ID, "2026-12-23")
+	in.Skip = true
+	f.mark(t, in)
+	in = mp(b.ID, "2026-12-22")
+	in.Skip = true
+	f.mark(t, in)
+	d := f.reminder(t)
+	wantNames(t, "due today", d.DueToday, "open-bill")
+	wantNames(t, "inflows", d.Inflows)
+}
+
+// R33.4c: items of registered due sources are included, inflows too.
+func TestReminderItemsIncludesSources(t *testing.T) {
+	f := vSetup(t)
+	f.svc.RegisterDueSource(&fakeDue{name: "card", items: []bills.Item{
+		sitem("card", "c1", "visa payment", "2026-12-23", 300000),
+		sitem("card", "c2", "visa later", "2026-12-25", 100000),
+		sitem("card", "c3", "visa old", "2026-12-10", 100000),
+		sitem("card", "c4", "visa far", "2027-02-01", 100000),
+	}})
+	d := f.reminder(t)
+	wantNames(t, "due today", d.DueToday, "visa payment")
+	wantNames(t, "overdue", d.Overdue, "visa old")
+	wantNames(t, "upcoming", d.Upcoming, "visa later")
+	if d.DueToday[0].Source != "card" {
+		t.Fatalf("source = %q", d.DueToday[0].Source)
+	}
+}
+
+// A failing source does not hide the obligations (warnings name it).
+func TestReminderItemsSourceFailure(t *testing.T) {
+	f := vSetup(t)
+	f.oneOffBill(t, "rent", "2026-12-23", "1000", nil)
+	f.svc.RegisterDueSource(&fakeDue{name: "broken", err: fmt.Errorf("boom")})
+	d := f.reminder(t)
+	wantNames(t, "due today", d.DueToday, "rent")
+	if len(d.Warnings) != 1 || !strings.Contains(d.Warnings[0], "broken") {
+		t.Fatalf("warnings = %v", d.Warnings)
+	}
+}
+
+// R33.4d: the collection is not cut at UpcomingLimit.
+func TestReminderItemsNotLimitedByViewCap(t *testing.T) {
+	f := vSetup(t)
+	for i := 0; i < 150; i++ {
+		f.oneOffBill(t, fmt.Sprintf("b%03d", i), viewToday, "1.00", nil)
+	}
+	if res := f.upcoming(t, 3, nil); len(res.DueToday) != service.UpcomingLimit || res.Remaining != 50 {
+		t.Fatalf("view: %d items, remaining %d (the test needs the cap to bite)", len(res.DueToday), res.Remaining)
+	}
+	d := f.reminder(t)
+	if len(d.DueToday) != 150 {
+		t.Fatalf("ReminderItems returned %d due-today items, want 150", len(d.DueToday))
+	}
+	seen := map[string]bool{}
+	for _, it := range d.DueToday {
+		seen[it.Name] = true
+	}
+	if len(seen) != 150 {
+		t.Fatalf("%d distinct names", len(seen))
+	}
+}
+
+// R33.11: building the reminder data writes nothing.
+func TestReminderItemsWritesNothing(t *testing.T) {
+	f := vSetup(t)
+	f.oneOffBill(t, "rent", "2026-12-23", "1000", nil)
+	f.oneOffBill(t, "salary", "2026-12-23", "1000", asInflow)
+	before := f.dumpTables(t)
+	f.reminder(t)
+	if after := f.dumpTables(t); after != before {
+		t.Fatal("ReminderItems changed the database")
+	}
+}
