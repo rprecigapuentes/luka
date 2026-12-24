@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"sync"
 	"time"
 	_ "time/tzdata" // America/Bogota must resolve on machines without zoneinfo
 
+	"github.com/rprecigapuentes/luka/internal/bills"
 	"github.com/rprecigapuentes/luka/internal/ledger"
 	"github.com/rprecigapuentes/luka/internal/money"
 	"github.com/rprecigapuentes/luka/internal/store"
@@ -44,6 +46,9 @@ type Service struct {
 	now   func() time.Time
 	newID func() string
 	loc   *time.Location
+
+	srcMu   sync.RWMutex
+	sources []bills.DueSource
 }
 
 // Option configures New.

@@ -166,3 +166,38 @@ func TestPaymentsAndVoidGuard(t *testing.T) {
 		t.Fatalf("t9 = %+v, %v", rec, err)
 	}
 }
+
+func TestViewDataReadsLivePaymentsInWindow(t *testing.T) {
+	s, acc := paymentFixture(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	add := func(key, id, due string) {
+		t.Helper()
+		_, _, err := s.WriteObligation(ctx, key, "op", "h", now, func(tx *store.ObligationTx) ([]byte, error) {
+			return nil, tx.InsertPayment(store.Payment{ID: id, ObligationID: "ob1", DueDate: due, ExpectedAmount: 100,
+				Status: "skipped", CreatedAt: "2026-12-22T10:00:00Z", Source: "mcp"})
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = acc
+	add("k1", "p1", "2026-12-10")
+	add("k2", "p2", "2026-12-20")
+	add("k3", "p3", "2027-01-10")
+	if _, _, err := s.WriteObligation(ctx, "k4", "op", "h", now, func(tx *store.ObligationTx) ([]byte, error) {
+		return nil, tx.VoidPayment("p2", "2026-12-22T10:00:00Z", "oops", "mcp")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	obs, ps, err := s.ViewData(ctx, "2026-12-01", "2026-12-31")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(obs) != 1 || obs[0].ID != "ob1" {
+		t.Fatalf("obligations = %+v", obs)
+	}
+	if len(ps) != 1 || ps[0].ID != "p1" {
+		t.Fatalf("payments = %+v, want only the live one inside the window", ps)
+	}
+}
