@@ -2,7 +2,7 @@ package service
 
 import (
 	"context"
-	"errors"
+	"fmt"
 )
 
 // ReminderHorizonDays is how many days ahead the reminder lists outflows (R33.4).
@@ -36,5 +36,36 @@ func (d *ReminderData) Empty() bool {
 // collection (obligations and registered due sources), not from the
 // UpcomingLimit-capped view. It writes nothing.
 func (s *Service) ReminderItems(ctx context.Context) (*ReminderData, error) {
-	return nil, errors.New("not implemented")
+	today := s.Today()
+	c, err := s.collect(ctx, today.AddDays(-DefaultOverdueDays).String(), today.AddDays(ReminderHorizonDays).String())
+	if err != nil {
+		return nil, err
+	}
+	d := &ReminderData{Today: c.today, Warnings: c.warnings}
+	for _, r := range c.rows {
+		if r.settled {
+			continue
+		}
+		v := r.view
+		v.Status = ""
+		if v.Direction == "inflow" {
+			if v.Due > c.today {
+				continue // future income is never reminded (R33.4f)
+			}
+			if v.Question == "" {
+				v.Question = fmt.Sprintf("Did your %s come in?", v.Name)
+			}
+			d.Inflows = append(d.Inflows, v)
+			continue
+		}
+		switch {
+		case v.Due < c.today:
+			d.Overdue = append(d.Overdue, v)
+		case v.Due == c.today:
+			d.DueToday = append(d.DueToday, v)
+		default:
+			d.Upcoming = append(d.Upcoming, v)
+		}
+	}
+	return d, nil
 }

@@ -10,6 +10,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -24,6 +25,7 @@ import (
 	"github.com/rprecigapuentes/luka/internal/export"
 	"github.com/rprecigapuentes/luka/internal/httpserver"
 	"github.com/rprecigapuentes/luka/internal/mcpserver"
+	"github.com/rprecigapuentes/luka/internal/reminder"
 	"github.com/rprecigapuentes/luka/internal/service"
 	"github.com/rprecigapuentes/luka/internal/store"
 	"github.com/rprecigapuentes/luka/internal/tools"
@@ -338,12 +340,39 @@ func runServe(stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	waitReminder := startReminder(ctx, log, db)
 	log.Info("listening", "addr", ln.Addr().String(), "public_url", cfg.PublicURL, "version", version)
-	if err := srv.Serve(ctx, ln); err != nil {
+	err = srv.Serve(ctx, ln)
+	stop()
+	waitReminder() // the job must stop before the deferred db.Close
+	if err != nil {
 		_, _ = fmt.Fprintf(stderr, "luka: serve: %v\n", err)
 		return 1
 	}
 	return 0
+}
+
+// startReminder starts the daily ntfy reminder (R33) as a goroutine tied to
+// ctx when LUKA_NTFY_URL and LUKA_NTFY_TOKEN are set and valid. A problem is
+// logged once and never stops serve.
+func startReminder(ctx context.Context, log *slog.Logger, db *store.Store) (wait func()) {
+	loc, err := time.LoadLocation(service.Location)
+	if err != nil {
+		log.Error("reminders are off: the service time zone could not be loaded", "error", err.Error())
+		return func() {}
+	}
+	cfg, ok := reminder.ConfigFromEnv(os.Getenv, loc, log)
+	if !ok {
+		return func() {}
+	}
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	job := reminder.New(cfg, service.New(db), db, client, time.Now, log)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		job.Run(ctx)
+	}()
+	return func() { <-done }
 }
 
 // runRevoke revokes every remote authorization at once.
