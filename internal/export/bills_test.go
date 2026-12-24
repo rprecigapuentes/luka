@@ -233,7 +233,7 @@ func TestImportLegacyEmptyBills(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "manifest.json"), b, 0o600); err != nil {
 			t.Fatal(err)
 		}
-		for _, f := range []string{"obligations.json", "obligation_payments.json"} {
+		for _, f := range []string{"obligations.json", "obligation_payments.json", "checksums.json"} {
 			if err := os.Remove(filepath.Join(dir, f)); err != nil {
 				t.Fatal(err)
 			}

@@ -236,6 +236,10 @@ func TestImportAcceptsAnOlderSchemaVersion(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "manifest.json"), []byte(older), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// The edit invalidates checksums.json, which an older export lacks.
+	if err := os.Remove(filepath.Join(dir, "checksums.json")); err != nil {
+		t.Fatal(err)
+	}
 	if err := export.Import(ctx, openStore(t, "old.db"), dir); err != nil {
 		t.Fatalf("schema 2 export rejected: %v", err)
 	}
