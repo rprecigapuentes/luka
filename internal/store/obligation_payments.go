@@ -144,3 +144,56 @@ func (t *ObligationTx) VoidTransaction(id, reason string, at time.Time) error {
 	}
 	return voidTransaction(t.ctx, t.tx, rec, reason, at)
 }
+
+// ViewData reads, in one read-only transaction (one consistent snapshot),
+// every obligation and the non-voided payments whose due date is in
+// [from, to] (YYYY-MM-DD, inclusive). It writes nothing.
+func (s *Store) ViewData(ctx context.Context, from, to string) ([]Obligation, []Payment, error) {
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	obRows, err := tx.QueryContext(ctx, `SELECT `+obligationCols+` FROM obligations ORDER BY rowid`)
+	if err != nil {
+		return nil, nil, err
+	}
+	var obs []Obligation
+	for obRows.Next() {
+		o, err := scanObligation(obRows)
+		if err != nil {
+			_ = obRows.Close()
+			return nil, nil, err
+		}
+		obs = append(obs, o)
+	}
+	err = obRows.Err()
+	if cerr := obRows.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	pRows, err := tx.QueryContext(ctx, `SELECT `+paymentCols+` FROM obligation_payments
+ WHERE voided_at IS NULL AND due_date >= ? AND due_date <= ? ORDER BY rowid`, from, to)
+	if err != nil {
+		return nil, nil, err
+	}
+	var ps []Payment
+	for pRows.Next() {
+		p, err := scanPayment(pRows)
+		if err != nil {
+			_ = pRows.Close()
+			return nil, nil, err
+		}
+		ps = append(ps, p)
+	}
+	err = pRows.Err()
+	if cerr := pRows.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	return obs, ps, tx.Commit()
+}
