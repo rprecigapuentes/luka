@@ -139,8 +139,8 @@ func snapshotRows(t *testing.T, db *store.Store, table string) []map[string]any 
 func TestExportFormat3Bills(t *testing.T) {
 	dir, _, raw := exportBills(t)
 	m := readManifest(t, dir)
-	if m["format"] != float64(3) || m["schema_version"] != float64(5) {
-		t.Fatalf("format=%v schema_version=%v, want 3 and 5", m["format"], m["schema_version"])
+	if m["format"] != float64(3) || m["schema_version"] != float64(6) {
+		t.Fatalf("format=%v schema_version=%v, want 3 and 6", m["format"], m["schema_version"])
 	}
 	tables := m["tables"].(map[string]any)
 	for name, rows := range map[string]int{"obligations": 5, "obligation_payments": 4} {

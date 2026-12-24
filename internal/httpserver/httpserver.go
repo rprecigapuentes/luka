@@ -12,6 +12,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"slices"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 	"github.com/rprecigapuentes/luka/internal/auth"
 	"github.com/rprecigapuentes/luka/internal/mcpserver"
+	"github.com/rprecigapuentes/luka/internal/pat"
 	"github.com/rprecigapuentes/luka/internal/service"
 	"github.com/rprecigapuentes/luka/internal/store"
 	"github.com/rprecigapuentes/luka/internal/tools"
@@ -71,14 +73,62 @@ type Server struct {
 	svc  *service.Service
 	log  *slog.Logger
 	mux  *http.ServeMux
+
+	db         *store.Store
+	pat        *pat.Service
+	now        func() time.Time
+	limits     *limiter
+	exportDir  string
+	exportHook func(path string)
 }
 
 // Option customizes New (used by tests).
 type Option func(*options)
 
 type options struct {
-	authCfg func(*auth.Config)
-	log     *slog.Logger
+	authCfg    func(*auth.Config)
+	log        *slog.Logger
+	clock      func() time.Time
+	exportDir  string
+	exportHook func(path string)
+	v1Routes   []v1Route
+}
+
+type v1Route struct {
+	pattern string
+	handler http.Handler
+}
+
+// Names of the temporary archive files the export route writes into its
+// directory (R34.2b): ExportTempPrefix + random + ExportTempSuffix. At start-up
+// New removes every file of the export directory that matches both.
+const (
+	ExportTempPrefix = "luka-export-"
+	ExportTempSuffix = ".tar"
+)
+
+// WithClock sets the time source for PAT expiry, the rate limits, request
+// durations and the archive's timestamps. The default is time.Now.
+func WithClock(now func() time.Time) Option { return func(o *options) { o.clock = now } }
+
+// WithExportDir sets the directory of the temporary archive files. The default
+// is os.TempDir().
+func WithExportDir(dir string) Option { return func(o *options) { o.exportDir = dir } }
+
+// WithExportFileHook calls f with the path of the finished temporary archive
+// (complete, mode 0600, the snapshot transaction already ended) just before
+// the server starts streaming it. Tests use it to look at the file while it
+// exists.
+func WithExportFileHook(f func(path string)) Option { return func(o *options) { o.exportHook = f } }
+
+// WithV1Route registers handler under a ServeMux pattern such as
+// "GET /v1/other" behind the same PAT middleware as the export routes: the
+// request is authenticated first (401 problem), an `export` PAT is refused
+// with 403 insufficient_scope because export tokens reach only the export
+// routes, and a PAT of another scope reaches the handler. Tests use it as the
+// stub route of R34.8; the data-api phase registers its real routes the same way.
+func WithV1Route(pattern string, h http.Handler) Option {
+	return func(o *options) { o.v1Routes = append(o.v1Routes, v1Route{pattern, h}) }
 }
 
 // WithAuthConfig lets a test adjust the authorization server (clock, fetcher).
@@ -101,11 +151,21 @@ func New(cfg Config, db *store.Store, opts ...Option) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{cfg: cfg, auth: a, svc: service.New(db), log: o.log, mux: http.NewServeMux()}
+	s := &Server{cfg: cfg, auth: a, svc: service.New(db), log: o.log, mux: http.NewServeMux(),
+		db: db, now: o.clock, limits: newLimiter(), exportDir: o.exportDir, exportHook: o.exportHook}
+	if s.now == nil {
+		s.now = time.Now
+	}
+	if s.exportDir == "" {
+		s.exportDir = os.TempDir()
+	}
+	s.pat = pat.New(db, pat.WithClock(s.now))
+	removeStaleExports(s.exportDir)
 	if s.log == nil {
 		s.log = slog.New(slog.DiscardHandler)
 	}
 	s.routes()
+	s.v1Routes(o.v1Routes)
 	return s, nil
 }
 
