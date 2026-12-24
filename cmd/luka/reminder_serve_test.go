@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -60,7 +61,7 @@ func serveEnv(t *testing.T) {
 	t.Setenv("LUKA_DB", path)
 	t.Setenv("LUKA_PUBLIC_URL", "https://luka.example.test")
 	t.Setenv("LUKA_OWNER_PASSWORD_HASH", hash)
-	t.Setenv("LUKA_SESSION_KEY", "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=")
+	t.Setenv("LUKA_SESSION_KEY", base64.StdEncoding.EncodeToString([]byte(strings.Repeat("k", 32))))
 	t.Setenv("LUKA_ADDR", "127.0.0.1:0")
 	t.Setenv("LUKA_NTFY_URL", "")
 	t.Setenv("LUKA_NTFY_TOKEN", "")

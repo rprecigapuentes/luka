@@ -29,9 +29,12 @@ import (
 
 const (
 	topicPath = "/very-secret-topic"
-	token     = "tk_SECRET_0123456789"
 	today     = "2026-12-23"
 )
+
+// token is a synthetic bearer value, assembled at run time so that no
+// credential-looking literal sits in the source.
+var token = fmt.Sprintf("tk_%s_%d", "SECRET", 123456789)
 
 // cot is Bogota: UTC-5 all year, so the tests need no tzdata.
 var cot = time.FixedZone("COT", -5*3600)

@@ -146,7 +146,7 @@ func TestFailureLogged(t *testing.T) {
 		_ = r.tick(r.job())
 		r.wantRequests(1)
 		logs := r.logs.String()
-		if !strings.Contains(logs, "503") || !(strings.Contains(logs, `"level":"WARN"`) || strings.Contains(logs, `"level":"ERROR"`)) {
+		if !strings.Contains(logs, "503") || (!strings.Contains(logs, `"level":"WARN"`) && !strings.Contains(logs, `"level":"ERROR"`)) {
 			t.Fatalf("the 503 was not logged as a warning or error:\n%s", logs)
 		}
 	})
@@ -155,7 +155,7 @@ func TestFailureLogged(t *testing.T) {
 		r.srv.Close()
 		_ = r.tick(r.job())
 		logs := r.logs.String()
-		if !(strings.Contains(logs, `"level":"WARN"`) || strings.Contains(logs, `"level":"ERROR"`)) {
+		if !strings.Contains(logs, `"level":"WARN"`) && !strings.Contains(logs, `"level":"ERROR"`) {
 			t.Fatalf("the failed publish was not logged:\n%s", logs)
 		}
 	})
