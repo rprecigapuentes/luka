@@ -2,9 +2,6 @@
 // archive from a Luka server, verifies it by a round trip into a throwaway
 // database, rotates it into a directory of daily and monthly copies and
 // reports on the newest good copy (specs/backup R35-R37).
-//
-// This file holds the API and a stub: every function returns an error until
-// the implementation task replaces the bodies.
 package backup
 
 import (
@@ -30,7 +27,7 @@ const (
 )
 
 var (
-	// ErrNotImplemented is what the stub returns.
+	// ErrNotImplemented is kept for compatibility; nothing returns it any more.
 	ErrNotImplemented = errors.New("not implemented")
 	// ErrClientTooOld: the archive's format or schema version is newer than
 	// this client supports (R35.10). The message says the client is too old.
@@ -135,20 +132,6 @@ type Result struct {
 	Message string
 }
 
-// Pull downloads, verifies and rotates one copy. See the package comment.
-func Pull(ctx context.Context, o Options) (Result, error) {
-	return Result{}, ErrNotImplemented
-}
-
-// ResolveMachine returns the machine name (R37.0): name when given, which must
-// be 1 to 64 characters of [A-Za-z0-9._-] or an error is returned; otherwise
-// the host name from hostname, with every character outside that set replaced
-// by '-' and cut to 64 characters; an empty result or a hostname error is an
-// error.
-func ResolveMachine(name string, hostname func() (string, error)) (string, error) {
-	return "", ErrNotImplemented
-}
-
 // Problem is a failure or warning recorded in state.json (R36.6b).
 type Problem struct {
 	Time    time.Time
@@ -166,11 +149,4 @@ type StatusInfo struct {
 	Age  time.Duration
 	// LastFailure is the failure or warning in state.json, if any.
 	LastFailure *Problem
-}
-
-// Status reports the newest copy of D/daily by the date in its file name
-// (R36.5). It returns the info together with ErrNoCopy when there is no copy
-// and with ErrTooOld when maxAge is positive and Age exceeds it.
-func Status(o Options, maxAge time.Duration) (StatusInfo, error) {
-	return StatusInfo{}, ErrNotImplemented
 }
