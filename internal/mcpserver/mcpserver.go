@@ -19,7 +19,14 @@ const Source = "mcp"
 func New(reg *tools.Registry, version string) *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "luka", Title: "Luka", Version: version}, &mcp.ServerOptions{
 		Instructions: "Luka keeps the owner's personal finances. Every figure comes from a tool: never add or estimate " +
-			"amounts yourself. Amounts are decimal strings. Writes need a unique idempotency_key; reuse it when retrying.",
+			"amounts yourself. Amounts are decimal strings. Writes need a unique idempotency_key; reuse it when retrying. " +
+			"At the start of a conversation call pending_confirmations and ask the owner whether each item was paid " +
+			"(for an outflow: did you pay it; for an inflow: did you get paid), using the item's question. " +
+			"If the owner says yes and the item's confirm_with is mark_obligation_paid, follow it with that call: " +
+			"for a variable bill ask for the actual amount first (the item shows the typical amount and range), " +
+			"and use the account of the obligation unless the owner names another. " +
+			"Other items are confirmed with the tool named in confirm_with. " +
+			"If the owner says no, record nothing: the occurrence stays pending.",
 	})
 	for _, t := range reg.List() {
 		falseVal := false

@@ -74,7 +74,7 @@ func (r *Registry) Call(ctx context.Context, name string, args json.RawMessage, 
 
 // Error is the structured error every adapter returns for a failed call.
 type Error struct {
-	Code    string `json:"code"`            // invalid_input, not_found, conflict, not_configured, internal
+	Code    string `json:"code"`            // invalid_input, not_found, conflict, precondition_failed, idempotency_conflict, not_configured, internal
 	Field   string `json:"field,omitempty"` // the offending input field, for invalid_input
 	Message string `json:"message"`
 }
@@ -85,6 +85,10 @@ func Describe(err error) Error {
 	switch {
 	case errors.As(err, &fe):
 		return Error{Code: "invalid_input", Field: fe.Field, Message: fe.Err.Error()}
+	case errors.Is(err, service.ErrPreconditionFailed):
+		return Error{Code: "precondition_failed", Message: err.Error()}
+	case errors.Is(err, service.ErrIdempotencyConflict):
+		return Error{Code: "idempotency_conflict", Message: err.Error()}
 	case errors.Is(err, service.ErrNoAllowance):
 		return Error{Code: "not_configured", Message: "no weekly allowance is set"}
 	case errors.Is(err, store.ErrNotFound):
@@ -135,6 +139,25 @@ func handle[In any](f func(ctx context.Context, in In, source string) (any, erro
 			return nil, err
 		}
 		return f(ctx, in, source)
+	}
+}
+
+// handleWrite is handle for the bill write tools, whose service inputs carry
+// a `source` field. The adapter sets it from the call; a client may not.
+func handleWrite[In any](set func(*In, string), f func(ctx context.Context, in In) (any, error)) func(context.Context, json.RawMessage, string) (any, error) {
+	return func(ctx context.Context, args json.RawMessage, source string) (any, error) {
+		var keys map[string]json.RawMessage
+		if json.Unmarshal(args, &keys) == nil {
+			if _, ok := keys["source"]; ok {
+				return nil, &service.FieldError{Field: "source", Err: errors.New("unknown field")}
+			}
+		}
+		in, err := decode[In](args)
+		if err != nil {
+			return nil, err
+		}
+		set(&in, source)
+		return f(ctx, in)
 	}
 }
 
@@ -229,6 +252,10 @@ func str(desc string) string {
 func prop(name, desc string) string { return fmt.Sprintf("%q:%s", name, str(desc)) }
 
 func all(svc *service.Service) []Tool {
+	return append(legacyTools(svc), billTools(svc)...)
+}
+
+func legacyTools(svc *service.Service) []Tool {
 	return []Tool{
 		{
 			Name:        "create_account",

@@ -161,11 +161,11 @@ func TestMCPToolsFollowTheTokenScope(t *testing.T) {
 		}
 		return len(res.Tools)
 	}
-	if n := count(f.token(t, "luka:read luka:write")); n != 12 {
-		t.Fatalf("read+write token sees %d tools, want 12", n)
+	if n := count(f.token(t, "luka:read luka:write")); n != 19 {
+		t.Fatalf("read+write token sees %d tools, want 19", n)
 	}
-	if n := count(f.token(t, "luka:read")); n != 5 {
-		t.Fatalf("read token sees %d tools, want 5", n)
+	if n := count(f.token(t, "luka:read")); n != 8 {
+		t.Fatalf("read token sees %d tools, want 8", n)
 	}
 	cs := f.client(t, "tok-luka:read")
 	if _, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "create_account",
