@@ -133,8 +133,8 @@ func TestMigrateApiTokenScopeExport(t *testing.T) {
 	if err := s.migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(6) {
-		t.Fatalf("version=%v, want 6", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
+		t.Fatalf("version=%v, want 7", got)
 	}
 	wantShape(t, s)
 
@@ -252,8 +252,8 @@ func TestMigrateApiTokensRollsBack(t *testing.T) {
 			if err := s.migrate(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(6) {
-				t.Fatalf("version=%v after retry, want 6", got)
+			if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
+				t.Fatalf("version=%v after retry, want 7", got)
 			}
 			wantShape(t, s)
 			var hashes []string
@@ -297,8 +297,8 @@ func TestMigrateApiTokensForeignKeyCheck(t *testing.T) {
 	if err := s.migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(6) {
-		t.Fatalf("version=%v after repair, want 6", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
+		t.Fatalf("version=%v after repair, want 7", got)
 	}
 	wantShape(t, s)
 	if got := scalar(t, s, "PRAGMA foreign_keys"); got != int64(1) {
