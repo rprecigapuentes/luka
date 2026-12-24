@@ -472,6 +472,9 @@ func (s *Service) Void(ctx context.Context, in VoidInput) (*WriteResult, error) 
 		return nil, invalid("id", "unknown transaction %q", in.ID)
 	case errors.Is(err, ledger.ErrAlreadyVoided):
 		return nil, field("id", err)
+	case errors.Is(err, store.ErrLinkedToPayment):
+		return nil, fmt.Errorf("%w: transaction %s is linked to a payment of an obligation; use void_obligation_payment to void the payment first",
+			ErrPreconditionFailed, in.ID)
 	case err != nil:
 		return nil, err
 	}

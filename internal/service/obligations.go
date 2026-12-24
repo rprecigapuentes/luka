@@ -168,15 +168,18 @@ func (s *Service) RecordObligation(ctx context.Context, in ObligationInput) (*Ob
 	if err := checkWrite(in.IdempotencyKey, in.Source); err != nil {
 		return nil, err
 	}
-	ob, err := s.build(in)
-	if err != nil {
-		return nil, err
-	}
 	hash, err := requestHash(opRecordObligation, in)
 	if err != nil {
 		return nil, err
 	}
+	// The idempotency lookup comes before build: build reads the clock (the
+	// default starts_on), and a replay on a later day must still return the
+	// stored response.
 	return s.write(ctx, in.IdempotencyKey, opRecordObligation, hash, func(tx *store.ObligationTx) (ObligationView, error) {
+		ob, err := s.build(in)
+		if err != nil {
+			return ObligationView{}, err
+		}
 		if err := checkRefs(tx, ob, true, true); err != nil {
 			return ObligationView{}, err
 		}
