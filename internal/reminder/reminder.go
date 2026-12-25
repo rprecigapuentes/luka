@@ -50,7 +50,9 @@ const (
 const StaleBackupLine = "No verified backup copy in 7 days"
 
 // ExpiryLine is the line for one export token about to expire. Stub.
-func ExpiryLine(label, date string) string { return "" }
+func ExpiryLine(label, date string) string {
+	return "your backup token for " + label + " expires on " + date + ", renew it with `luka token create`"
+}
 
 // Config is the reminder configuration. Interval is optional: zero means one minute.
 type Config struct {
@@ -403,9 +405,19 @@ func RenderMessage(d *service.ReminderData) (title, body string, priority int, o
 		}
 		return b.String(), shown
 	}
-	tail, room := "", MaxBodyBytes
+	var parts []string
+	var ex []string
+	for _, e := range d.ExpiringTokens {
+		ex = append(ex, ExpiryLine(e.Label, e.ExpiresOn))
+	}
+	if len(ex) > 0 {
+		parts = append(parts, strings.Join(ex, "\n"))
+	}
 	if d.StaleBackup {
-		tail = StaleBackupLine
+		parts = append(parts, StaleBackupLine)
+	}
+	tail, room := strings.Join(parts, "\n\n"), MaxBodyBytes
+	if tail != "" {
 		room = MaxBodyBytes - len(tail) - 2
 	}
 	join := func(items string) string {

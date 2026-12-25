@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
+	"time"
 )
 
 // ReminderHorizonDays is how many days ahead the reminder lists outflows (R33.4).
@@ -84,5 +85,20 @@ func (s *Service) ReminderItems(ctx context.Context) (*ReminderData, error) {
 		return nil, err
 	}
 	d.StaleBackup = stale
+	toks, err := s.db.ExpiringExportTokens(ctx, s.now(), 14*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range toks {
+		label := t.Label
+		if label == "" {
+			label = t.ID
+		}
+		e, err := time.Parse(time.RFC3339Nano, t.ExpiresAt)
+		if err != nil {
+			return nil, err
+		}
+		d.ExpiringTokens = append(d.ExpiringTokens, TokenExpiry{Label: label, ExpiresOn: e.In(s.loc).Format("2006-01-02")})
+	}
 	return d, nil
 }
