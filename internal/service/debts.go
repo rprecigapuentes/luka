@@ -2,7 +2,18 @@ package service
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/rprecigapuentes/luka/internal/debt"
+	"github.com/rprecigapuentes/luka/internal/decimal"
+	"github.com/rprecigapuentes/luka/internal/ledger"
+	"github.com/rprecigapuentes/luka/internal/money"
+	"github.com/rprecigapuentes/luka/internal/store"
 )
 
 // ErrTooLarge means a free-text field is longer than its limit: names 200
@@ -106,8 +117,330 @@ type DebtResult struct {
 	Replayed    bool             `json:"replayed,omitempty"`
 }
 
-// RecordDebt validates and stores a debt, idempotently by key. Stub: DB-T5a
-// has tests only.
+const opRecordDebt = "record_debt"
+
+// RecordDebt validates and stores a debt, idempotently by key (reference implementation).
 func (s *Service) RecordDebt(ctx context.Context, in DebtInput) (*DebtResult, error) {
-	return nil, errors.New("service: RecordDebt is not implemented")
+	if err := checkWrite(in.IdempotencyKey, in.Source); err != nil {
+		return nil, err
+	}
+	for _, t := range []struct {
+		name, v string
+		max     int
+	}{{"name", in.Name, maxNameRunes}, {"counterparty", in.Counterparty, maxNameRunes}, {"notes", in.Notes, maxNotesRunes}} {
+		if n := utf8.RuneCountInString(t.v); n > t.max {
+			return nil, &FieldError{Field: t.name, Err: fmt.Errorf("%w: at most %d characters; got %d", ErrTooLarge, t.max, n)}
+		}
+	}
+	hash, err := requestHash(opRecordDebt, in)
+	if err != nil {
+		return nil, err
+	}
+	resp, replayed, err := s.db.WriteObligation(ctx, in.IdempotencyKey, opRecordDebt, hash, s.now(), func(tx *store.ObligationTx) ([]byte, error) {
+		res, err := s.buildDebt(tx, in)
+		if err != nil {
+			return nil, err
+		}
+		return json.Marshal(res)
+	})
+	if errors.Is(err, store.ErrIdempotencyMismatch) {
+		return nil, fmt.Errorf("%w: key %q", ErrIdempotencyConflict, in.IdempotencyKey)
+	}
+	if err != nil {
+		return nil, err
+	}
+	var res DebtResult
+	if err := json.Unmarshal(resp, &res); err != nil {
+		return nil, err
+	}
+	res.Replayed = replayed
+	return &res, nil
+}
+
+func minorStr(n int64, c money.Currency) string { return money.FromMinor(n, c).String() }
+
+func (s *Service) buildDebt(tx *store.ObligationTx, in DebtInput) (*DebtResult, error) {
+	switch in.Kind {
+	case "loan", "card_plan", "informal":
+	default:
+		return nil, invalid("kind", "must be loan, card_plan or informal; got %q", in.Kind)
+	}
+	d := store.Debt{ID: s.newID(), Kind: in.Kind, Name: in.Name, Notes: in.Notes,
+		CreatedAt: s.now().UTC().Format(time.RFC3339), Source: in.Source, ScheduleKind: "french"}
+	if in.Account == "" {
+		return nil, invalid("account", "required")
+	}
+	acc, err := tx.LedgerAccount(in.Account)
+	if errors.Is(err, store.ErrNotFound) {
+		return nil, invalid("account", "unknown account %q", in.Account)
+	}
+	if err != nil {
+		return nil, err
+	}
+	d.AccountID = acc.ID
+	kind := string(acc.Kind)
+	var cur money.Currency
+	if in.Currency != "" {
+		if cur, err = money.ParseCurrency(in.Currency); err != nil {
+			return nil, field("currency", err)
+		}
+	}
+	res := &DebtResult{}
+	var terms debt.Terms
+	switch in.Kind {
+	case "informal":
+		if in.Counterparty == "" {
+			return nil, invalid("counterparty", "required")
+		}
+		if in.Direction != "i_owe" && in.Direction != "owed_to_me" {
+			return nil, invalid("direction", "must be i_owe or owed_to_me; got %q", in.Direction)
+		}
+		if in.OpenedOn == "" {
+			return nil, invalid("opened_on", "required")
+		}
+		opened, err := ledger.ParseDate(in.OpenedOn)
+		if err != nil {
+			return nil, invalid("opened_on", "want YYYY-MM-DD, got %q", in.OpenedOn)
+		}
+		switch kind {
+		case "loan", "credit_card", "receivable", "payable":
+			return nil, invalid("account", "an informal debt moves money through your own account, not a %s account", kind)
+		}
+		if cur == "" {
+			cur = acc.Currency()
+		}
+		if cur != acc.Currency() {
+			return nil, invalid("account", "account %s is in %s, the debt in %s", acc.ID, acc.Currency(), cur)
+		}
+		principal, err := money.ParsePositive(in.Principal, cur)
+		if err != nil {
+			return nil, field("principal", err)
+		}
+		d.Principal, d.Currency, d.Rate, d.RateConvention, d.Installments, d.InsuranceKind = principal.Minor(), string(cur), "0", "em", 1, "none"
+		d.OpenedOn, d.Direction = in.OpenedOn, in.Direction
+		cpID, ok, err := tx.CounterpartyID(in.Counterparty)
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			cpID = s.newID()
+			if err := tx.InsertCounterparty(cpID, in.Counterparty, in.Source); err != nil {
+				return nil, err
+			}
+		}
+		d.CounterpartyID = cpID
+		sysKind, title := ledger.Receivable, "Receivable"
+		if in.Direction == "i_owe" {
+			sysKind, title = ledger.Payable, "Payable"
+		}
+		sys, ok, err := tx.SharedAccount(string(sysKind), string(cur))
+		if err != nil {
+			return nil, err
+		}
+		if !ok {
+			sys, err = ledger.NewAccount(s.newID(), fmt.Sprintf("%s %s", title, cur), sysKind, money.Zero(cur), opened)
+			if err != nil {
+				return nil, err
+			}
+			if err := tx.AddAccount(sys); err != nil {
+				return nil, err
+			}
+		}
+		from, to := acc, sys
+		if in.Direction == "i_owe" {
+			from, to = sys, acc
+		}
+		tr, err := ledger.NewTransfer(s.newID(), opened, from, to, principal, "Informal debt")
+		if err != nil {
+			return nil, err
+		}
+		if err := tx.AddTransaction(tr, in.IdempotencyKey+":origination", in.Source, s.now()); err != nil {
+			return nil, err
+		}
+		d.OriginationTxID = tr.ID
+		rec, err := tx.Transaction(tr.ID)
+		if err != nil {
+			return nil, err
+		}
+		v := view(rec)
+		res.Transaction = &v
+	default:
+		if in.Kind == "loan" && kind != "loan" && kind != "credit_card" || in.Kind == "card_plan" && kind != "credit_card" {
+			return nil, invalid("account", "a %s needs a loan or credit card account, got %s", in.Kind, kind)
+		}
+		var principal money.Amount
+		if in.Kind == "card_plan" {
+			if in.PurchaseTransaction == "" {
+				return nil, invalid("purchase_transaction_id", "required")
+			}
+			p, err := tx.Purchase(in.PurchaseTransaction)
+			if errors.Is(err, store.ErrNotFound) {
+				return nil, invalid("purchase_transaction_id", "unknown transaction %q", in.PurchaseTransaction)
+			}
+			if err != nil {
+				return nil, err
+			}
+			if p.Kind != "expense" || p.Voided || p.Pend || p.AccountKind != "credit_card" {
+				return nil, invalid("purchase_transaction_id", "must be a posted, non-voided expense on a credit card account")
+			}
+			if p.AccountID != acc.ID {
+				return nil, invalid("account", "the plan's account must be the purchase's account %s", p.AccountID)
+			}
+			cur = money.Currency(p.Currency)
+			purchase := money.FromMinor(p.Amount, cur)
+			principal = purchase
+			if in.Principal != "" {
+				if principal, err = money.ParsePositive(in.Principal, cur); err != nil {
+					return nil, field("principal", err)
+				}
+			}
+			if principal.Minor() > p.Amount {
+				return nil, invalid("principal", "the financed amount cannot exceed the purchase %s", purchase)
+			}
+			planned, err := tx.PlannedPrincipal(in.PurchaseTransaction)
+			if err != nil {
+				return nil, err
+			}
+			if planned+principal.Minor() > p.Amount {
+				return nil, fmt.Errorf("%w: plans on purchase %s would exceed its amount", ErrPreconditionFailed, in.PurchaseTransaction)
+			}
+			d.PurchaseTxID = in.PurchaseTransaction
+		} else {
+			if cur == "" {
+				cur = acc.Currency()
+			}
+			if cur != acc.Currency() {
+				return nil, invalid("account", "account %s is in %s, the debt in %s", acc.ID, acc.Currency(), cur)
+			}
+			if principal, err = money.ParsePositive(in.Principal, cur); err != nil {
+				return nil, field("principal", err)
+			}
+		}
+		d.Principal, d.Currency = principal.Minor(), string(cur)
+		terms, err = s.debtTerms(in, cur, principal)
+		if err != nil {
+			return nil, err
+		}
+		d.Rate, d.RateConvention, d.Installments = in.Rate, in.RateConvention, in.Installments
+		d.FirstDueDate, d.DueDay, d.InsuranceKind = in.FirstDueDate, in.DueDay, terms.InsuranceKind
+		if terms.InsuranceKind == "fixed" {
+			n := terms.InsuranceFixed
+			d.InsuranceFixed = &n
+		}
+		d.InsurancePerMille, d.Fee = terms.InsurancePerMille, terms.Fee
+		sched, err := debt.Schedule(terms)
+		if err != nil {
+			return nil, scheduleError(err)
+		}
+		res.Schedule = summarize(sched, cur)
+	}
+	if err := tx.InsertDebt(d); err != nil {
+		return nil, err
+	}
+	res.Debt = debtView(d, in.Counterparty)
+	return res, nil
+}
+
+// scheduleError turns debt's "field: message" errors into a FieldError.
+func scheduleError(err error) error {
+	name, msg, ok := strings.Cut(err.Error(), ": ")
+	if !ok {
+		return err
+	}
+	switch name {
+	case "fee":
+		name = "fee_per_installment"
+	case "first_due":
+		name = "first_due_date"
+	}
+	return invalid(name, "%s", msg)
+}
+
+func (s *Service) debtTerms(in DebtInput, cur money.Currency, principal money.Amount) (debt.Terms, error) {
+	t := debt.Terms{ScheduleKind: in.ScheduleKind, Principal: principal.Minor(), Installments: in.Installments,
+		FirstDue: in.FirstDueDate, DueDay: in.DueDay, InsuranceKind: in.InsuranceKind}
+	switch in.ScheduleKind {
+	case "", "french":
+	default:
+		return t, invalid("schedule_kind", "only french is supported; got %q", in.ScheduleKind)
+	}
+	switch in.RateConvention {
+	case "ea", "nmv", "em":
+	default:
+		return t, invalid("rate_convention", "must be ea, nmv or em; got %q", in.RateConvention)
+	}
+	rate, err := debt.ParseRate(in.Rate, debt.Convention(in.RateConvention))
+	if err != nil {
+		return t, invalid("rate", "%v", err)
+	}
+	t.Rate = rate
+	switch t.InsuranceKind {
+	case "":
+		t.InsuranceKind = "none"
+	case "none", "fixed", "per_mille_balance":
+	default:
+		return t, invalid("insurance_kind", "must be none, fixed or per_mille_balance; got %q", in.InsuranceKind)
+	}
+	if in.InsuranceFixed != "" {
+		if t.InsuranceKind != "fixed" {
+			return t, invalid("insurance_fixed", "only with insurance_kind fixed")
+		}
+		a, err := money.Parse(in.InsuranceFixed, cur)
+		if err != nil || a.IsNegative() {
+			return t, invalid("insurance_fixed", "want a non-negative amount with at most two decimals")
+		}
+		t.InsuranceFixed = a.Minor()
+	} else if t.InsuranceKind == "fixed" {
+		return t, invalid("insurance_fixed", "required with insurance_kind fixed")
+	}
+	if in.InsurancePerMille != "" {
+		if t.InsuranceKind != "per_mille_balance" {
+			return t, invalid("insurance_per_mille", "only with insurance_kind per_mille_balance")
+		}
+		r, err := decimal.Parse(in.InsurancePerMille, 4)
+		if err != nil || r.Sign() < 0 {
+			return t, invalid("insurance_per_mille", "want a non-negative decimal with at most 4 decimals")
+		}
+		t.InsurancePerMille = in.InsurancePerMille
+	} else if t.InsuranceKind == "per_mille_balance" {
+		return t, invalid("insurance_per_mille", "required with insurance_kind per_mille_balance")
+	}
+	if in.FeePerInstallment != "" {
+		a, err := money.Parse(in.FeePerInstallment, cur)
+		if err != nil || a.IsNegative() {
+			return t, invalid("fee_per_installment", "want a non-negative amount with at most two decimals")
+		}
+		t.Fee = a.Minor()
+	}
+	return t, nil
+}
+
+func summarize(sched []debt.Installment, cur money.Currency) *ScheduleSummary {
+	var princ, interest, ins, fees, total int64
+	for _, i := range sched {
+		princ += i.Principal
+		interest += i.Interest
+		ins += i.Insurance
+		fees += i.Fee
+		total += i.Total
+	}
+	first, last := sched[0], sched[len(sched)-1]
+	return &ScheduleSummary{Installments: len(sched), FirstDueDate: first.Due, LastDueDate: last.Due,
+		InstallmentAmount: minorStr(first.Total, cur), LastInstallmentAmount: minorStr(last.Total, cur),
+		TotalPrincipal: minorStr(princ, cur), TotalInterest: minorStr(interest, cur), TotalInsurance: minorStr(ins, cur),
+		TotalFees: minorStr(fees, cur), TotalToPay: minorStr(total, cur)}
+}
+
+func debtView(d store.Debt, counterparty string) DebtView {
+	cur := money.Currency(d.Currency)
+	v := DebtView{ID: d.ID, Kind: d.Kind, Name: d.Name, Notes: d.Notes, Account: d.AccountID, Counterparty: counterparty,
+		Direction: d.Direction, PurchaseTransactionID: d.PurchaseTxID, OriginationTransaction: d.OriginationTxID,
+		OpenedOn: d.OpenedOn, Principal: minorStr(d.Principal, cur), Currency: d.Currency, Rate: d.Rate,
+		RateConvention: d.RateConvention, ScheduleKind: d.ScheduleKind, Installments: d.Installments,
+		FirstDueDate: d.FirstDueDate, DueDay: d.DueDay, InsuranceKind: d.InsuranceKind, InsurancePerMille: d.InsurancePerMille,
+		FeePerInstallment: minorStr(d.Fee, cur), CreatedAt: d.CreatedAt, Source: d.Source}
+	if d.InsuranceFixed != nil {
+		v.InsuranceFixed = minorStr(*d.InsuranceFixed, cur)
+	}
+	return v
 }
