@@ -223,6 +223,58 @@ const outDebtResult = `{
   "required":["debt"]
 }`
 
+const outDebtEventView = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string","description":"Event id."},
+    "debt_id":{"type":"string"},
+    "kind":{"type":"string","enum":["payment","settlement"],"description":"payment on a loan or card plan; settlement of an informal debt."},
+    "seq":{"type":"integer","description":"Order in which events were written."},
+    "date":` + sDate + `,
+    "principal":{"type":"string","description":"Decimal string with two decimals."},
+    "interest":{"type":"string","description":"Decimal string with two decimals."},
+    "insurance":{"type":"string","description":"Decimal string with two decimals."},
+    "fees":{"type":"string","description":"Decimal string with two decimals."},
+    "principal_transaction_id":{"type":"string","description":"The transfer of the principal; absent without an account or principal."},
+    "cost_transaction_id":{"type":"string","description":"The expense of interest, insurance and fees; absent when they are zero."},
+    "notes":{"type":"string"},
+    "created_at":{"type":"string","description":"RFC 3339 time."},
+    "source":{"type":"string"}
+  },
+  "required":["id","debt_id","kind","seq","date","principal","interest","insurance","fees","created_at","source"]
+}`
+
+const outDebtProgress = `{
+  "type":"object",
+  "description":"The debt after this payment, replayed from its non-voided events.",
+  "properties":{
+    "remaining_principal":{"type":"string","description":"Decimal string with two decimals."},
+    "installments_paid":{"type":"integer"},
+    "installments_remaining":{"type":"integer"},
+    "credit":{"type":"string","description":"Principal paid beyond the installments it completed; it does not change next_due_amount."},
+    "interest_paid":{"type":"string","description":"Interest paid to date."},
+    "interest_to_pay":{"type":"string","description":"Scheduled interest not yet paid; zero when the debt is closed."},
+    "fees_to_pay":{"type":"string","description":"Scheduled insurance and fees not yet paid; zero when the debt is closed."},
+    "next_due_date":{"type":"string","description":"First unpaid installment, YYYY-MM-DD; absent when closed or informal."},
+    "next_due_amount":{"type":"string","description":"Total of the first unpaid installment; absent when closed or informal."},
+    "closed_on":{"type":"string","description":"Date of the payment that took the principal to zero; absent while open."},
+    "latest_event_id":{"type":"string","description":"The non-voided event with the highest seq."}
+  },
+  "required":["remaining_principal","installments_paid","installments_remaining","credit","interest_paid","interest_to_pay","fees_to_pay","latest_event_id"]
+}`
+
+const outDebtPaymentResult = `{
+  "type":"object",
+  "properties":{
+    "event":` + outDebtEventView + `,
+    "progress":` + outDebtProgress + `,
+    "principal_transaction":` + outTransactionView + `,
+    "cost_transaction":` + outTransactionView + `,
+    "replayed":{"type":"boolean","description":"True when the idempotency key had been used and this is the first result again."}
+  },
+  "required":["event","progress"]
+}`
+
 const outDueItem = `{
   "type":"object",
   "properties":{
@@ -340,6 +392,7 @@ var outputs = map[string]json.RawMessage{
   "required":["accounts","totals"]
 }`),
 	"record_debt":             obj(outDebtResult),
+	"record_debt_payment":     obj(outDebtPaymentResult),
 	"record_obligation":       obj(outObligationResult),
 	"update_obligation":       obj(outObligationResult),
 	"mark_obligation_paid":    obj(outPaymentResult),
