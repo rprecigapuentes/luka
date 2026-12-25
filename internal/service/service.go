@@ -304,6 +304,9 @@ func (s *Service) CreateAccount(ctx context.Context, in AccountInput) (AccountVi
 	if err != nil {
 		return AccountView{}, err
 	}
+	if k := ledger.AccountKind(in.Kind); k == ledger.Receivable || k == ledger.Payable {
+		return AccountView{}, invalid("kind", "%q is a system-managed kind", in.Kind)
+	}
 	acc, err := ledger.NewAccount(in.ID, in.Name, ledger.AccountKind(in.Kind), opening, date)
 	if err != nil {
 		return AccountView{}, field("kind", err)

@@ -26,7 +26,7 @@ import (
 )
 
 // maxFormat is the newest archive format this client reads (export.Import).
-const maxFormat = 3
+const maxFormat = 4
 
 var (
 	dailyRe   = regexp.MustCompile(`^luka-\d{4}-\d{2}-\d{2}\.tar$`)

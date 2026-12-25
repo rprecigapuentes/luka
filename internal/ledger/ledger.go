@@ -64,7 +64,7 @@ const (
 )
 
 func (k AccountKind) valid() bool {
-	return k == Savings || k == Cash || k == CreditCard || k == Loan
+	return k == Savings || k == Cash || k == CreditCard || k == Loan || k == Receivable || k == Payable
 }
 
 // Account holds money or debt in one currency.
