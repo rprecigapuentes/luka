@@ -55,7 +55,8 @@ type ledger struct {
 	archive  []byte
 	sha      string
 	revision int64
-	version  int // schema version
+	version  int    // schema version
+	srcDB    string // the database the archive was exported from
 }
 
 // buildLedger makes a ledger whose revision grows with writes. The base data
@@ -64,7 +65,8 @@ type ledger struct {
 func buildLedger(t *testing.T, writes int) ledger {
 	t.Helper()
 	ctx := context.Background()
-	db, err := store.Open(filepath.Join(t.TempDir(), "src.db"))
+	srcDB := filepath.Join(t.TempDir(), "src.db")
+	db, err := store.Open(srcDB)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +114,7 @@ func buildLedger(t *testing.T, writes int) ledger {
 	// grows with the number of writes, like the server's will.
 	rev := int64(100 + writes)
 	archive := withManifest(t, buf.Bytes(), func(m map[string]any) { m["revision"] = rev })
-	return ledger{archive: archive, sha: sum(archive), revision: rev, version: v}
+	return ledger{archive: archive, sha: sum(archive), revision: rev, version: v, srcDB: srcDB}
 }
 
 // ledgers builds three ledgers with strictly growing revisions: low < mid < high.
