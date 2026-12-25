@@ -292,3 +292,28 @@ func TestReminderItemsExpiredTokenStale(t *testing.T) {
 		t.Fatalf("recent ack: %+v", d)
 	}
 }
+
+// A token label is owner data: control characters become spaces, it is cut to
+// 64 runes (multibyte safe) and at most 5 expiry lines are shown.
+func TestReminderItemsExpiryLabelsAreBounded(t *testing.T) {
+	ctx := context.Background()
+	f := vSetup(t)
+	exp := viewNow.Add(24 * time.Hour).UTC().Format(time.RFC3339Nano)
+	created := viewNow.Add(-30 * 24 * time.Hour).UTC().Format(time.RFC3339Nano)
+	labels := []string{"evil\nNo verified backup copy in 7 days", strings.Repeat("ñ", 500), "c", "d", "e", "f", "g"}
+	for i, l := range labels {
+		tk := store.APIToken{ID: fmt.Sprintf("t%d", i), Label: l, Hash: strings.Repeat(fmt.Sprintf("%x", i), 64), Scope: "export", CreatedAt: created, ExpiresAt: exp}
+		if err := f.db.AddAPIToken(ctx, tk); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := f.reminder(t)
+	if len(d.ExpiringTokens) != 5 {
+		t.Fatalf("lines = %d, want 5", len(d.ExpiringTokens))
+	}
+	for _, e := range d.ExpiringTokens {
+		if strings.ContainsAny(e.Label, "\n\r\t") || len([]rune(e.Label)) > 64 {
+			t.Fatalf("label not bounded: %q", e.Label)
+		}
+	}
+}

@@ -3,7 +3,9 @@ package service
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
+	"unicode"
 )
 
 // ReminderHorizonDays is how many days ahead the reminder lists outflows (R33.4).
@@ -90,7 +92,10 @@ func (s *Service) ReminderItems(ctx context.Context) (*ReminderData, error) {
 		return nil, err
 	}
 	for _, t := range toks {
-		label := t.Label
+		if len(d.ExpiringTokens) >= maxExpiryLines {
+			break
+		}
+		label := cleanLabel(t.Label)
 		if label == "" {
 			label = t.ID
 		}
@@ -101,4 +106,26 @@ func (s *Service) ReminderItems(ctx context.Context) (*ReminderData, error) {
 		d.ExpiringTokens = append(d.ExpiringTokens, TokenExpiry{Label: label, ExpiresOn: e.In(s.loc).Format("2006-01-02")})
 	}
 	return d, nil
+}
+
+// maxExpiryLines and maxLabelRunes keep the expiry lines short whatever the
+// owner typed as a token label; the message limit holds with them.
+const (
+	maxExpiryLines = 5
+	maxLabelRunes  = 64
+)
+
+// cleanLabel turns control characters (newlines included) into spaces and cuts
+// the label to maxLabelRunes runes, so a label cannot fake a line of the message.
+func cleanLabel(s string) string {
+	r := []rune(strings.Map(func(c rune) rune {
+		if unicode.IsControl(c) {
+			return ' '
+		}
+		return c
+	}, s))
+	if len(r) > maxLabelRunes {
+		r = r[:maxLabelRunes]
+	}
+	return strings.TrimSpace(string(r))
 }

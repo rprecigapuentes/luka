@@ -155,7 +155,8 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 
 ## Decisions taken for the owner (reversible)
 
-1. **Staleness ignores token state** (orchestrator decision, 2026-12-24). The 7-day warning counts from the last good acknowledgement, whatever the state of the export tokens, as long as one export token was ever created more than 7 days ago. Reason: the owner asked to be told when there is no good copy in 7 days, so going quiet when the 365-day token expires (pulls fail, the warning is the only signal) would be a defect. The owner can reverse it by asking for the "live tokens only" rule (R37.3, R37.3d) back; the code change is one query in `Store.BackupStale`.
+1. **Staleness ignores token state** (orchestrator decision, 2026-12-24). The 7-day warning counts from the last good acknowledgement, whatever the state of the export tokens, as long as one export token was ever created more than 7 days ago. Reason: the owner asked to be told when there is no good copy in 7 days, so going quiet when the 365-day token expires (pulls fail, the warning is the only signal) would be a defect. The owner can reverse it by asking for the "live tokens only" rule (R37.3, R37.3d) back; the code change is one query in `Store.BackupStale`. Consequence: if the owner revokes every export token on purpose, the warning keeps firing until a new copy is acknowledged; there is no way to silence it short of one good pull.
+   Token labels shown in the expiry line are cut to 64 characters, control characters become spaces, and at most 5 expiry lines are added, so the 4000-byte limit holds.
 2. **Expiry notice 14 days ahead** (R37.3f), same decision, so the token is renewed before the warning has to fire.
 
 ## Open questions for the owner (none blocks the work)
