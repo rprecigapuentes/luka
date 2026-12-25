@@ -70,6 +70,7 @@ func New(db *store.Store, opts ...Option) *Service {
 	for _, o := range opts {
 		o(s)
 	}
+	s.RegisterDueSource(&debtsSource{svc: s})
 	return s
 }
 

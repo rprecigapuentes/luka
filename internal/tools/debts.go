@@ -78,5 +78,21 @@ func debtTools(svc *service.Service) []Tool {
 					return svc.VoidRecord(ctx, in)
 				}),
 		},
+		{
+			Name:        "debts_summary",
+			Description: "What you owe and what is owed to you. Per currency: total_owed (remaining principal plus interest still to pay), principal, interest_to_pay, fees_to_pay (insurance and fees, kept apart) and owed_to_me (money you lent). Per debt: remaining principal, next due date and amount, installments paid and left, projected payoff date. Per person: the net of informal debts. For example: debt_id of the car loan, response_format detailed adds notes and payments.",
+			Risk:        Read,
+			Input: schema(nil, strings.Join([]string{
+				prop("debt_id", "Only this debt, from record_debt. Omit for every debt that is not voided."),
+				enumProp("response_format", "concise (default) leaves out notes and payments; detailed includes each debt's notes and its payments.", "concise", "detailed")}, ",")),
+			handler: handle(func(ctx context.Context, in service.DebtsSummaryInput, _ string) (any, error) {
+				res, err := svc.DebtsSummary(ctx, in)
+				if err != nil {
+					return nil, err
+				}
+				res.Debts, res.Remaining, res.Hint = Truncate(res.Debts, "debt_id")
+				return res, nil
+			}),
+		},
 	}
 }

@@ -166,6 +166,11 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 | R23.2c | THE SYSTEM SHALL report `total_owed` as remaining principal plus interest to pay, and remaining insurance and fees separately as `fees_to_pay` | service: TestTotalOwedDefinition (int) | — |
 | R23.1b | WHEN `debts_summary` is called THE SYSTEM SHALL list per counterparty and currency the net informal principal, with direction `owed_to_me` when the net is positive and `i_owe` when negative, and omit counterparties whose net is zero | service: TestCounterpartyBalancesInSummary (int) | — |
 | R23.1d | THE SYSTEM SHALL exclude `owed_to_me` informal debts from the owed totals of `debts_summary` | service: TestOwedToMeExcludedFromOwedTotals (int) | — |
+| R23.8 | WHEN `service.New` builds the service THE SYSTEM SHALL register a due source named `debts` returning, for a window, every installment due in it of every non-voided loan and card plan, paid or not, closed debts included, from the debt's own schedule and events; each item is an outflow in the debt's currency with the installment total as amount, `ConfirmWith` `record_debt_payment` and a non-empty question | service: TestDebtsDueSourceInstallments (int) | — |
+| R23.8b | THE SYSTEM SHALL return no items of informal or voided debts from that source | service: TestDebtsDueSourceExcludesVoidedAndInformal (int) | — |
+| R23.8c | THE SYSTEM SHALL mark an installment paid when the principal of non-voided events reaches the cumulative scheduled principal through it (R21.14), and `upcoming_payments` SHALL drop paid ones | service: TestDebtsDueSourceMergedInUpcomingPayments (int) | — |
+| R23.8d | THE SYSTEM SHALL count every installment of the month, paid or not, in `commitments_summary` | service: TestDebtsDueSourceInCommitmentsSummary (int) | — |
+| R23.8e | IF the debts source fails THEN THE SYSTEM SHALL still return the obligation items and name `debts` in `warnings` | service: TestDebtsDueSourceFailureWarning (int) | — |
 
 ## R24. MCP tools
 

@@ -74,7 +74,7 @@ func legacyNames(t *testing.T, cs *mcp.ClientSession) []string {
 	t.Helper()
 	var out []string
 	for _, n := range listNames(t, cs) {
-		if !isBill(n) && n != "record_debt" && n != "record_debt_payment" && n != "void_record" {
+		if !isBill(n) && n != "record_debt" && n != "record_debt_payment" && n != "void_record" && n != "debts_summary" {
 			out = append(out, n)
 		}
 	}
@@ -98,7 +98,7 @@ func TestServerExposesTheSevenTools(t *testing.T) {
 	}
 	res, _ := cs.ListTools(context.Background(), nil)
 	for _, tool := range res.Tools {
-		if isBill(tool.Name) {
+		if isBill(tool.Name) || tool.Name == "debts_summary" {
 			continue
 		}
 		if tool.InputSchema == nil || tool.Description == "" || tool.Annotations == nil {

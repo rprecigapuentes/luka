@@ -91,7 +91,7 @@ func TestWritesDisabledListsAndAcceptsOnlyReadTools(t *testing.T) {
 	}
 	list := tools.New(newService(t), true).List()
 	for _, tool := range list {
-		if contains(billTools, tool.Name) {
+		if contains(billTools, tool.Name) || contains(debtToolNames, tool.Name) {
 			continue
 		}
 		if (tool.Risk == tools.Read) != contains(want, tool.Name) {

@@ -32,7 +32,7 @@ func path(v any, p ...string) string {
 	return s
 }
 
-// scenario calls all 22 tools at least once, reads before and after the data
+// scenario calls all 23 tools at least once, reads before and after the data
 // exists (empty lists are where output schemas usually break), and every call
 // succeeds.
 func scenario() []step {
@@ -44,6 +44,7 @@ func scenario() []step {
 		{tool: "pending_confirmations", args: fixed(nil)},
 		{tool: "upcoming_payments", args: fixed(map[string]any{"days": 30})},
 		{tool: "commitments_summary", args: fixed(map[string]any{"month": "2026-12"})},
+		{tool: "debts_summary", args: fixed(nil)},
 		{tool: "create_account", args: fixed(map[string]any{"id": "card", "name": "Card", "kind": "credit_card", "currency": "COP", "opening": "-80000", "opening_date": "2026-12-01"})},
 		{tool: "create_category", args: fixed(map[string]any{"id": "rent", "name": "Rent", "in_allowance": false})},
 		{tool: "set_allowance", args: fixed(map[string]any{"amount": "250000", "currency": "COP", "week_start_day": "tuesday", "starts_on": "2026-12-22"})},
@@ -76,12 +77,14 @@ func scenario() []step {
 		{tool: "record_debt_payment", args: func(v map[string]string) map[string]any {
 			return map[string]any{"debt_id": v["debt"], "principal": "5000.00", "account": "nu", "date": "2026-12-22", "idempotency_key": "dp1"}
 		}, save: map[string]string{"event": "event.id"}},
+		{tool: "debts_summary", args: fixed(map[string]any{"response_format": "detailed"})},
 		{tool: "void_record", args: func(v map[string]string) map[string]any {
 			return map[string]any{"kind": "debt_event", "id": v["event"], "reason": "wrong amount", "idempotency_key": "vr1"}
 		}},
 		{tool: "void_record", args: func(v map[string]string) map[string]any {
 			return map[string]any{"kind": "debt", "id": v["debt"], "reason": "lent by mistake", "idempotency_key": "vr2"}
 		}},
+		{tool: "debts_summary", args: fixed(map[string]any{"response_format": "concise"})},
 	}
 }
 
@@ -195,8 +198,8 @@ func TestStructuredContentValidates(t *testing.T) {
 			t.Errorf("scenario never called %s", name)
 		}
 	}
-	if len(tl) != 22 {
-		t.Errorf("%d tools listed, want the 22 existing ones", len(tl))
+	if len(tl) != 23 {
+		t.Errorf("%d tools listed, want the 23 existing ones", len(tl))
 	}
 }
 
@@ -306,8 +309,8 @@ func TestToolErrorShape(t *testing.T) {
 // void_record, false for every other write.
 func TestToolAnnotations(t *testing.T) {
 	tl := listed(t, connect(t, true))
-	if len(tl) != 22 {
-		t.Fatalf("%d tools listed, want 22", len(tl))
+	if len(tl) != 23 {
+		t.Fatalf("%d tools listed, want 23", len(tl))
 	}
 	for name, tool := range tl {
 		a := tool.Annotations
@@ -315,7 +318,7 @@ func TestToolAnnotations(t *testing.T) {
 			t.Errorf("%s: no annotations", name)
 			continue
 		}
-		read := readTools[name] || has(billReads, name)
+		read := readTools[name] || has(billReads, name) || name == "debts_summary"
 		if a.ReadOnlyHint != read {
 			t.Errorf("%s: readOnlyHint = %v, want %v", name, a.ReadOnlyHint, read)
 		}

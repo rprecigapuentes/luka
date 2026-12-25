@@ -7,6 +7,7 @@ import (
 	"errors"
 	"log"
 	"log/slog"
+	"os"
 	"strings"
 	"testing"
 
@@ -584,7 +585,7 @@ func TestBillLogsOmitFreeText(t *testing.T) {
 	prev := slog.Default()
 	slog.SetDefault(slog.New(slog.NewTextHandler(&buf, &slog.HandlerOptions{Level: slog.LevelDebug})))
 	log.SetOutput(&buf)
-	t.Cleanup(func() { slog.SetDefault(prev); log.SetOutput(nil) })
+	t.Cleanup(func() { slog.SetDefault(prev); log.SetOutput(os.Stderr) })
 
 	const payee, notes = "Zorblax Utilities SAS", "xyzzy-private-note-42"
 	r := tools.New(newService(t), true)
