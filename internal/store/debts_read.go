@@ -5,7 +5,7 @@ import (
 	"database/sql"
 )
 
-// Reference implementation (scratch): read-only debt data.
+// Read queries for debts_summary and the debts due source.
 
 type EventRead struct {
 	ID, Kind, Date                                string
