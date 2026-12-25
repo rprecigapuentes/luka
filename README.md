@@ -6,7 +6,7 @@ your data stays in a single file you own.
 
 > *Luka* comes from *lucas*, Colombian slang for thousands of pesos.
 
-**Status:** design phase. No usable release yet. See [specs/](specs/README.md).
+**Status:** in development, no release yet. Implemented: the ledger and allowance, bills and recurring obligations, personal backup, and debts (French loans, card installment plans, informal debts). 23 MCP tools. See [specs/](specs/README.md).
 
 ## Why
 
@@ -25,14 +25,15 @@ Luka is built the other way around:
 4. **Easy to self-host.** One Go binary or one Docker image.
 5. **Grow in small steps.** Each module gets its own spec and tests before code.
 
-## Planned interfaces
+## Interfaces
 
 | Interface | Command | For |
 |---|---|---|
 | MCP over stdio | `luka mcp` | Claude Desktop, Claude Code, any local MCP client |
 | MCP and REST over HTTP | `luka serve` | Remote agents, the future web app |
 | Built-in agent | `luka chat`, and a chat in the web app | Talking to your finances without an external client |
-| Export | `luka export` | One JSON file per table, ready for Git or your own analysis |
+| Export and import | `luka export`, `luka import` | One JSON file per table, ready for Git or your own analysis |
+| Backup | `luka backup` | Pull dated copies of the database onto your own PC ([restore runbook](docs/restore-from-backup.md)) |
 
 ## Architecture
 

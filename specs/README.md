@@ -12,7 +12,7 @@ a design, and tasks. A spec moves from `draft` to `approved` before its code sta
 | 5. Web app with chat | — | not started |
 | 6. Investments and portfolios | — | not started |
 | 7. Remote MCP with OAuth | [remote/](remote/requirements.md) | approved |
-| 9. Debts: french loans, card plans, informal debts, queries (before the rest of phase 8; prepayments, constant_principal and simulation deferred to 9b) | [debts/](debts/requirements.md) | approved |
+| 9. Debts: french loans, card plans, informal debts, queries (before the rest of phase 8; prepayments, constant_principal and simulation deferred to 9b) | [debts/](debts/requirements.md) | implemented, gate recorded 2026-12-25 (141 of 142 criteria run and ok; R22.2d waits for data-api D-T8; final code audit pending) |
 | 10. Bills and recurring obligations (owner priority 2026-12-23: stop paying late fees; before the rest of debts) | [bills/](bills/requirements.md) | approved |
 | 12. Personal backup of the database onto the owner's PCs (before bills BL-T2) | [backup/](backup/requirements.md) | approved |
 | 11. Investments (after debts; ADR 0006 and benchmark §5 drafted, spec not started) | — | not started |

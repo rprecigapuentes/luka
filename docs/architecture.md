@@ -54,6 +54,18 @@ Status: approved direction (2026-12-22); details change through the specs in [sp
 - Read-only by default; write tools enabled by configuration; destructive tools require an explicit
   confirmation argument and show a preview first.
 - Remote access from a phone uses OAuth 2.1 as the spec requires (later phase).
+- **23 tools today** (budget 30), every one with annotations, an input schema and an `outputSchema`:
+
+| Area | Reads | Writes |
+|---|---|---|
+| Ledger (12) | `balances`, `list_transactions`, `week_allowance`, `list_accounts`, `list_categories` | `create_account`, `create_category`, `record_expense`, `record_income`, `transfer`, `set_allowance`, `void_transaction` |
+| Bills (7) | `upcoming_payments`, `commitments_summary`, `pending_confirmations` | `record_obligation`, `update_obligation`, `mark_obligation_paid`, `void_obligation_payment` |
+| Debts (4) | `debts_summary` | `record_debt`, `record_debt_payment`, `void_record` |
+
+  Debts cover French loans, card installment plans and informal debts (see
+  [ADR 0005](adr/0005-debt-model.md)); upcoming installments also appear in `upcoming_payments` and
+  `commitments_summary`. Backups are not a tool: `luka backup` runs outside MCP
+  ([restore runbook](restore-from-backup.md)).
 
 ## Built-in agent
 
