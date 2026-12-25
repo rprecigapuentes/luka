@@ -28,11 +28,20 @@ type ReminderData struct {
 	// StaleBackup is true when the backup has gone unverified for more than
 	// 7 days (R37.3); the message then ends with its own line.
 	StaleBackup bool
+	// ExpiringTokens are the active export tokens that expire within 14 days.
+	ExpiringTokens []TokenExpiry
+}
+
+// TokenExpiry is one expiring export token: its label (the id when the label
+// is empty) and the expiry date, YYYY-MM-DD in the service location.
+type TokenExpiry struct {
+	Label     string
+	ExpiresOn string
 }
 
 // Empty reports whether there is nothing to report (R33.5).
 func (d *ReminderData) Empty() bool {
-	return d == nil || (len(d.DueToday)+len(d.Overdue)+len(d.Upcoming)+len(d.Inflows) == 0 && !d.StaleBackup)
+	return d == nil || (len(d.DueToday)+len(d.Overdue)+len(d.Upcoming)+len(d.Inflows) == 0 && !d.StaleBackup && len(d.ExpiringTokens) == 0)
 }
 
 // ReminderItems returns the due data of the reminder, built from the complete

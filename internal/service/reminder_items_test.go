@@ -218,3 +218,77 @@ func TestReminderDataEmptyWithStaleBackup(t *testing.T) {
 		t.Fatal("zero data is Empty")
 	}
 }
+
+// Expiring export tokens: active, expiring within 14 days, Bogota date, label
+// falling back to the id.
+func TestReminderItemsExpiringTokens(t *testing.T) {
+	ctx := context.Background()
+	day := 24 * time.Hour
+	stamp := func(d time.Duration) string { return viewNow.Add(d).UTC().Format(time.RFC3339Nano) }
+	f := vSetup(t)
+	if d := f.reminder(t); len(d.ExpiringTokens) != 0 || !d.Empty() {
+		t.Fatalf("no tokens: %+v", d)
+	}
+	add := func(id, label, scope string, expIn time.Duration, revoked bool) {
+		t.Helper()
+		tk := store.APIToken{ID: id, Label: label, Hash: strings.Repeat(id[:1], 64), Scope: scope,
+			CreatedAt: stamp(-30 * day), ExpiresAt: stamp(expIn)}
+		if err := f.db.AddAPIToken(ctx, tk); err != nil {
+			t.Fatal(err)
+		}
+		if revoked {
+			if err := f.db.RevokeAPIToken(ctx, id, stamp(-time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// 2026-12-31T02:00Z is 2026-12-30 21:00 in Bogota: the date is the 30th.
+	laptop := viewNow.Add(7*day + 9*time.Hour) // 2026-12-31T02:00:00Z
+	if got := laptop.UTC().Format("2006-01-02T15"); got != "2026-12-31T02" {
+		t.Fatalf("test clock: %s", got)
+	}
+	add("a1", "laptop", "export", laptop.Sub(viewNow), false)
+	add("zz9", "", "export", 14*day, false)             // no label: the id; exactly 14 days
+	add("b2", "far", "export", 14*day+time.Hour, false) // out
+	add("c3", "gone", "export", -time.Hour, false)      // expired: out
+	add("d4", "dead", "export", 3*day, true)            // revoked: out
+	add("e5", "reader", "read", 3*day, false)           // scope: out
+	d := f.reminder(t)
+	want := []service.TokenExpiry{{Label: "laptop", ExpiresOn: "2026-12-30"}, {Label: "zz9", ExpiresOn: "2027-01-06"}}
+	if fmt.Sprint(d.ExpiringTokens) != fmt.Sprint(want) {
+		t.Fatalf("ExpiringTokens = %+v, want %+v", d.ExpiringTokens, want)
+	}
+	if d.Empty() {
+		t.Fatal("expiring tokens alone must not be Empty")
+	}
+	if !d.StaleBackup {
+		t.Fatal("export tokens older than 7 days and no ack: StaleBackup must be true")
+	}
+}
+
+// An expired export token with no recent ack still raises the stale flag.
+func TestReminderItemsExpiredTokenStale(t *testing.T) {
+	ctx := context.Background()
+	day := 24 * time.Hour
+	stamp := func(d time.Duration) string { return viewNow.Add(d).UTC().Format(time.RFC3339Nano) }
+	f := vSetup(t)
+	if err := f.db.AddAPIToken(ctx, store.APIToken{ID: "x1", Hash: strings.Repeat("c", 64), Scope: "export",
+		CreatedAt: stamp(-400 * day), ExpiresAt: stamp(-35 * day)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.db.AddAPIToken(ctx, store.APIToken{ID: "x2", Hash: strings.Repeat("d", 64), Scope: "export",
+		CreatedAt: stamp(-40 * day), ExpiresAt: stamp(-20 * day), RevokedAt: ""}); err != nil {
+		t.Fatal(err)
+	}
+	d := f.reminder(t)
+	if !d.StaleBackup || d.Empty() || len(d.ExpiringTokens) != 0 {
+		t.Fatalf("expired token, no ack: %+v", d)
+	}
+	if _, err := f.db.AddBackupAck(ctx, store.BackupAck{Machine: "m", SHA256: strings.Repeat("e", 64),
+		VerifiedAt: stamp(-day), CreatedAt: stamp(-day)}); err != nil {
+		t.Fatal(err)
+	}
+	if d = f.reminder(t); d.StaleBackup || !d.Empty() {
+		t.Fatalf("recent ack: %+v", d)
+	}
+}

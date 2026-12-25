@@ -116,3 +116,9 @@ func (s *Store) BackupStale(ctx context.Context, now time.Time) (bool, error) {
 	}
 	return tok > 0, nil
 }
+
+// ExpiringExportTokens returns the active export tokens that expire within the
+// given duration after now, by expires_at then id. Stub.
+func (s *Store) ExpiringExportTokens(ctx context.Context, now time.Time, within time.Duration) ([]APIToken, error) {
+	return nil, nil
+}

@@ -49,6 +49,9 @@ const (
 // than 7 days (R37.3). It is not an item and is never cut.
 const StaleBackupLine = "No verified backup copy in 7 days"
 
+// ExpiryLine is the line for one export token about to expire. Stub.
+func ExpiryLine(label, date string) string { return "" }
+
 // Config is the reminder configuration. Interval is optional: zero means one minute.
 type Config struct {
 	URL, Token string

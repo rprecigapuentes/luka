@@ -150,27 +150,43 @@ func TestBackupStaleBoundaries(t *testing.T) {
 	}
 }
 
-// Only a live export token counts: revoked, expired, read and write do not.
-func TestBackupStaleOnlyLiveExportTokens(t *testing.T) {
+// Any export token that ever existed counts, live or not: revoked and expired
+// ones too. Read and write tokens never do.
+func TestBackupStaleExportTokensInAnyState(t *testing.T) {
 	old := 30 * 24 * time.Hour
-	for name, add := range map[string]func(*testing.T, *store.Store){
-		"revoked": func(t *testing.T, s *store.Store) { addTok(t, s, "export", old, 0, true) },
-		"expired": func(t *testing.T, s *store.Store) { addTok(t, s, "export", old, -time.Hour, false) },
-		"read":    func(t *testing.T, s *store.Store) { addTok(t, s, "read", old, 0, false) },
-		"write":   func(t *testing.T, s *store.Store) { addTok(t, s, "write", old, 0, false) },
+	for name, tc := range map[string]struct {
+		add  func(*testing.T, *store.Store)
+		want bool
+	}{
+		"revoked": {func(t *testing.T, s *store.Store) { addTok(t, s, "export", old, 0, true) }, true},
+		"expired": {func(t *testing.T, s *store.Store) { addTok(t, s, "export", old, -time.Hour, false) }, true},
+		"future":  {func(t *testing.T, s *store.Store) { addTok(t, s, "export", old, 24*time.Hour, false) }, true},
+		"read":    {func(t *testing.T, s *store.Store) { addTok(t, s, "read", old, 0, false) }, false},
+		"write":   {func(t *testing.T, s *store.Store) { addTok(t, s, "write", old, 0, false) }, false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, _ := open(t)
-			add(t, s)
-			wantStale(t, s, false)
+			tc.add(t, s)
+			wantStale(t, s, tc.want)
 		})
 	}
-	// A live old export token next to dead ones still counts; one with a
-	// future expiry is live.
+	// A dead export token younger than 7 days still does not count.
 	s, _ := open(t)
-	addTok(t, s, "export", old, 0, true)
-	addTok(t, s, "export", old, 24*time.Hour, false)
+	addTok(t, s, "export", 3*24*time.Hour, -time.Hour, true)
+	wantStale(t, s, false)
+}
+
+// Regression: a token that expired (the 365-day case) used to silence the
+// warning; staleness counts from the last good ack only.
+func TestBackupStaleExpiredTokenStillStale(t *testing.T) {
+	s, _ := open(t)
+	// Created 400 days ago, expired 35 days ago.
+	addTok(t, s, "export", 400*24*time.Hour, -35*24*time.Hour, false)
 	wantStale(t, s, true)
+	addAck(t, s, 8*24*time.Hour, 8*24*time.Hour)
+	wantStale(t, s, true)
+	addAck(t, s, 2*24*time.Hour, 2*24*time.Hour)
+	wantStale(t, s, false)
 }
 
 // BackupStale writes nothing.
