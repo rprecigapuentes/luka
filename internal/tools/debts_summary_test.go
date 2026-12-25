@@ -368,3 +368,24 @@ func TestDebtLogsOmitFreeText(t *testing.T) {
 		}
 	}
 }
+
+// R24.5: every debt tool description stays under 600 characters.
+func TestDebtDescriptionLength(t *testing.T) {
+	r := tools.New(newService(t), true)
+	for _, name := range debtToolNames {
+		if n := len(tool(t, r, name).Description); n >= 600 {
+			t.Errorf("%s: description has %d characters, want fewer than 600", name, n)
+		}
+	}
+}
+
+// R24.8: the list is pinned at 23 tools, so adding one is a conscious edit of
+// this number; TestToolCountBudget30 (bills_test.go) holds the 30 ceiling.
+func TestToolCountPinned23(t *testing.T) {
+	if n := len(tools.New(newService(t), true).List()); n != 23 {
+		t.Fatalf("%d tools, want exactly 23 (budget 30): update this test and the specs when adding one", n)
+	}
+	if n := len(tools.New(newService(t), false).List()); n > 30 {
+		t.Fatalf("%d read-only tools, budget is 30", n)
+	}
+}
