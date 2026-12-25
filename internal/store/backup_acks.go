@@ -98,7 +98,7 @@ func (s *Store) BackupAcks(ctx context.Context) ([]BackupAck, error) {
 
 // BackupStale reports whether the morning reminder should warn that no
 // verified backup copy exists (R37.3): no acknowledgement received (created_at)
-// in the last 7 days, and an export token (not revoked, not expired at now)
+// in the last 7 days, and an export token (in any state: active, expired or revoked)
 // created more than 7 days ago. Both limits are strict.
 func (s *Store) BackupStale(ctx context.Context, now time.Time) (bool, error) {
 	cut := now.Add(-7 * 24 * time.Hour).UTC().Format(time.RFC3339Nano)
@@ -109,10 +109,31 @@ func (s *Store) BackupStale(ctx context.Context, now time.Time) (bool, error) {
 	if ack > 0 {
 		return false, nil
 	}
-	nowS := now.UTC().Format(time.RFC3339Nano)
-	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM api_tokens WHERE scope='export' AND revoked_at IS NULL
-		AND (expires_at IS NULL OR julianday(expires_at) > julianday(?)) AND julianday(created_at) < julianday(?)`, nowS, cut).Scan(&tok); err != nil {
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM api_tokens WHERE scope='export'
+		AND julianday(created_at) < julianday(?)`, cut).Scan(&tok); err != nil {
 		return false, err
 	}
 	return tok > 0, nil
+}
+
+// ExpiringExportTokens returns the active export tokens (not revoked) whose expiry
+// falls after now and no later than now+within, by expires_at then id.
+func (s *Store) ExpiringExportTokens(ctx context.Context, now time.Time, within time.Duration) ([]APIToken, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id,coalesce(label,''),hash,scope,created_at,expires_at,'' FROM api_tokens
+		WHERE scope='export' AND revoked_at IS NULL AND expires_at IS NOT NULL
+		AND julianday(expires_at) > julianday(?) AND julianday(expires_at) <= julianday(?)
+		ORDER BY julianday(expires_at), id`, now.UTC().Format(time.RFC3339Nano), now.Add(within).UTC().Format(time.RFC3339Nano))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var out []APIToken
+	for rows.Next() {
+		var t APIToken
+		if err := rows.Scan(&t.ID, &t.Label, &t.Hash, &t.Scope, &t.CreatedAt, &t.ExpiresAt, &t.RevokedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
 }

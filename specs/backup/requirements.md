@@ -118,11 +118,12 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R37.2f | THE SYSTEM SHALL keep at most the 100 newest rows of `served_exports` | store: TestServedExportsRetention (int) | — |
 | R37.2b | IF the sha256 was not served by this server THEN THE SYSTEM SHALL answer 400 and store nothing | httpserver: TestAckUnknownHashRejected (int) | — |
 | R37.2c | THE SYSTEM SHALL keep at most the 100 newest acknowledgements | store: TestAckRetention (int) | — |
-| R37.3 | WHEN no acknowledgement was received within 7 days and an export token was created more than 7 days ago THE SYSTEM SHALL add the line "No verified backup copy in 7 days" to the morning ntfy message of the reminder job, judged by the server's receipt time | reminder: TestStaleBackupLine (int) | — |
+| R37.3 | WHEN no acknowledgement was received within 7 days and an export token (active, expired or revoked) was created more than 7 days ago THE SYSTEM SHALL add the line "No verified backup copy in 7 days" to the morning ntfy message of the reminder job, judged by the server's receipt time | reminder: TestStaleBackupLine (int) | — |
 | R37.3b | WHEN an acknowledgement is newer than 7 days THE SYSTEM SHALL add no backup line | reminder: TestNoBackupLineWhenFresh (int) | — |
 | R37.3c | WHEN the stale line is the only content THE SYSTEM SHALL still send the message, and the reminder's "nothing to report" rule (bills R33.5) SHALL count the stale line as something to report | reminder: TestStaleLineAloneIsSent (int) | — |
-| R37.3d | WHEN no export token was ever created, or the only one is younger than 7 days with no acknowledgement yet THE SYSTEM SHALL add no backup line | reminder: TestNoLineWithoutBackupSetup (int) | — |
+| R37.3d | WHEN no export token was ever created, or every export token ever created is younger than 7 days, with no acknowledgement yet THE SYSTEM SHALL add no backup line | reminder: TestNoLineWithoutBackupSetup (int) | — |
 | R37.3e | WHERE `LUKA_NTFY_URL` and `LUKA_NTFY_TOKEN` are not set THE SYSTEM SHALL send no backup warning (the reminder job is off) | reminder: TestStaleLineNeedsReminders | — |
+| R37.3f | WHEN an active export token expires within the next 14 days (after now, up to 14 days inclusive) THE SYSTEM SHALL add to the morning message, for each such token, the line "your backup token for <label> expires on <YYYY-MM-DD>, renew it with `luka token create`" (the token id when it has no label; the date in the owner's time zone), after the items and before the stale line; the line counts as something to report | reminder: TestExpiryLineRendered, TestExpiryLineAloneIsSent, TestExpiryAndStaleLinesTogether, TestExpiryLinesSurviveCut; service: TestReminderItemsExpiringTokens; store: TestExpiringExportTokens | — |
 
 ## R38. Scheduling and notification (dotfiles repository)
 
@@ -151,6 +152,12 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R39.3 | THE SYSTEM SHALL show, after the runbook's import, the same balances, net worth and allowance week as the source database | backup: TestRestoredFiguresMatch (int) | — |
 | R39.4 | THE SYSTEM SHALL contain no real data, token or server address in the repository, tests or fixtures: backup tests build their data in code and commit no fixture file other than those listed in an allow-list | backup: TestNoRealDataInFixtures (lists `internal/backup/testdata` against the allow-list) and the gitleaks job | — |
 | R39.5 | THE SYSTEM SHALL run every backup test against a fake HTTP server (`httptest`) and no test SHALL contact a real Luka or ntfy server | backup: TestFakeServerOnly | — |
+
+## Decisions taken for the owner (reversible)
+
+1. **Staleness ignores token state** (orchestrator decision, 2026-12-24). The 7-day warning counts from the last good acknowledgement, whatever the state of the export tokens, as long as one export token was ever created more than 7 days ago. Reason: the owner asked to be told when there is no good copy in 7 days, so going quiet when the 365-day token expires (pulls fail, the warning is the only signal) would be a defect. The owner can reverse it by asking for the "live tokens only" rule (R37.3, R37.3d) back; the code change is one query in `Store.BackupStale`. Consequence: if the owner revokes every export token on purpose, the warning keeps firing until a new copy is acknowledged; there is no way to silence it short of one good pull.
+   Token labels shown in the expiry line are cut to 64 characters, control characters become spaces, and at most 5 expiry lines are added, so the 4000-byte limit holds.
+2. **Expiry notice 14 days ahead** (R37.3f), same decision, so the token is renewed before the warning has to fire.
 
 ## Open questions for the owner (none blocks the work)
 
