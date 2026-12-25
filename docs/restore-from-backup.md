@@ -106,7 +106,7 @@ On the new machine, install the `luka` binary and its service as in the deploy d
    | `LUKA_PUBLIC_URL` | `https://<host>`: an https origin, no path, no trailing slash (required) |
    | `LUKA_OWNER_PASSWORD_HASH` | output of `luka hash-password` (required) |
    | `LUKA_SESSION_KEY` | base64 of 32 random bytes, for example `openssl rand -base64 32` (required) |
-   | `LUKA_DB` | database path; same as in step 1 (default: the XDG data directory) |
+   | `LUKA_DB` | database path; same as in step 4 (default: the XDG data directory) |
    | `LUKA_ADDR` | listen address, `<addr>:<port>` |
 
    Optional: `LUKA_NTFY_URL` and `LUKA_NTFY_TOKEN` turn on the morning reminder.
