@@ -38,7 +38,10 @@ type Tool struct {
 	Description string
 	Risk        Risk
 	Input       json.RawMessage
-	handler     func(ctx context.Context, args json.RawMessage, source string) (any, error)
+	// Output is the JSON Schema (type object) of the structured content the
+	// tool returns on success (R24.5b). DB-T4 stub: nothing sets it yet.
+	Output  json.RawMessage
+	handler func(ctx context.Context, args json.RawMessage, source string) (any, error)
 }
 
 // Registry holds the tools enabled for one run.
@@ -77,6 +80,7 @@ type Error struct {
 	Code    string `json:"code"`            // invalid_input, not_found, conflict, precondition_failed, idempotency_conflict, not_configured, internal
 	Field   string `json:"field,omitempty"` // the offending input field, for invalid_input
 	Message string `json:"message"`
+	Hint    string `json:"hint,omitempty"` // what to do next; R24.6. DB-T4 stub: never filled yet
 }
 
 // Describe turns an error from Call into its structured form.
