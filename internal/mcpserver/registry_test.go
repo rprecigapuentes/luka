@@ -32,7 +32,7 @@ func path(v any, p ...string) string {
 	return s
 }
 
-// scenario calls all 21 tools at least once, reads before and after the data
+// scenario calls all 22 tools at least once, reads before and after the data
 // exists (empty lists are where output schemas usually break), and every call
 // succeeds.
 func scenario() []step {
@@ -75,6 +75,12 @@ func scenario() []step {
 			save: map[string]string{"debt": "debt.id"}},
 		{tool: "record_debt_payment", args: func(v map[string]string) map[string]any {
 			return map[string]any{"debt_id": v["debt"], "principal": "5000.00", "account": "nu", "date": "2026-12-22", "idempotency_key": "dp1"}
+		}, save: map[string]string{"event": "event.id"}},
+		{tool: "void_record", args: func(v map[string]string) map[string]any {
+			return map[string]any{"kind": "debt_event", "id": v["event"], "reason": "wrong amount", "idempotency_key": "vr1"}
+		}},
+		{tool: "void_record", args: func(v map[string]string) map[string]any {
+			return map[string]any{"kind": "debt", "id": v["debt"], "reason": "lent by mistake", "idempotency_key": "vr2"}
 		}},
 	}
 }
@@ -189,8 +195,8 @@ func TestStructuredContentValidates(t *testing.T) {
 			t.Errorf("scenario never called %s", name)
 		}
 	}
-	if len(tl) != 21 {
-		t.Errorf("%d tools listed, want the 21 existing ones", len(tl))
+	if len(tl) != 22 {
+		t.Errorf("%d tools listed, want the 22 existing ones", len(tl))
 	}
 }
 
@@ -296,12 +302,12 @@ func TestToolErrorShape(t *testing.T) {
 }
 
 // R24.3: reads are readOnly; no tool is destructive or open-world; idempotent
-// is true for reads and for the set-state write void_transaction, false for
-// every other write.
+// is true for reads and for the set-state writes void_transaction and
+// void_record, false for every other write.
 func TestToolAnnotations(t *testing.T) {
 	tl := listed(t, connect(t, true))
-	if len(tl) != 21 {
-		t.Fatalf("%d tools listed, want 21", len(tl))
+	if len(tl) != 22 {
+		t.Fatalf("%d tools listed, want 22", len(tl))
 	}
 	for name, tool := range tl {
 		a := tool.Annotations
@@ -319,7 +325,7 @@ func TestToolAnnotations(t *testing.T) {
 		if a.OpenWorldHint == nil || *a.OpenWorldHint {
 			t.Errorf("%s: openWorldHint must be false", name)
 		}
-		wantIdem := read || name == "void_transaction"
+		wantIdem := read || name == "void_transaction" || name == "void_record"
 		if a.IdempotentHint != wantIdem {
 			t.Errorf("%s: idempotentHint = %v, want %v", name, a.IdempotentHint, wantIdem)
 		}

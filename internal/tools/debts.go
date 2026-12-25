@@ -64,5 +64,19 @@ func debtTools(svc *service.Service) []Tool {
 					return svc.RecordDebtPayment(ctx, in)
 				}),
 		},
+		{
+			Name:        "void_record",
+			Description: "Correct a debt record. Kind debt_event voids the latest payment or settlement of a debt together with the transfer and expense it created, and reopens the debt if it was closed; kind debt voids a debt that has no payments (an informal debt also voids its transfer). Nothing is deleted. For example: to undo the last payment of the car loan, kind debt_event, id the event's id, reason \"wrong amount\". Returns what was voided and the debt's progress.",
+			Risk:        Write,
+			Input: schema([]string{"kind", "id", "reason", "idempotency_key"}, strings.Join([]string{
+				enumProp("kind", "debt_event (a payment or settlement; only the latest one of its debt that is not voided) or debt (only a debt with no payments that are not voided).", "debt_event", "debt"),
+				prop("id", "Id of the event (from record_debt_payment) or of the debt (from record_debt)."),
+				prop("reason", "Why it is being voided."),
+				prop("idempotency_key", billKeyDoc)}, ",")),
+			handler: handleWrite(func(in *service.VoidRecordInput, s string) { in.Source = s },
+				func(ctx context.Context, in service.VoidRecordInput) (any, error) {
+					return svc.VoidRecord(ctx, in)
+				}),
+		},
 	}
 }
