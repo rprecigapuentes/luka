@@ -38,7 +38,10 @@ type Tool struct {
 	Description string
 	Risk        Risk
 	Input       json.RawMessage
-	handler     func(ctx context.Context, args json.RawMessage, source string) (any, error)
+	// Output is the JSON Schema (type object) of the structured content the
+	// tool returns on success (R24.5b); see outputs.go.
+	Output  json.RawMessage
+	handler func(ctx context.Context, args json.RawMessage, source string) (any, error)
 }
 
 // Registry holds the tools enabled for one run.
@@ -52,6 +55,7 @@ func New(svc *service.Service, allowWrite bool) *Registry {
 	r := &Registry{}
 	for _, t := range all(svc) {
 		if t.Risk == Read || allowWrite {
+			t.Output = outputs[t.Name]
 			r.tools = append(r.tools, t)
 		}
 	}
@@ -77,6 +81,7 @@ type Error struct {
 	Code    string `json:"code"`            // invalid_input, not_found, conflict, precondition_failed, idempotency_conflict, not_configured, internal
 	Field   string `json:"field,omitempty"` // the offending input field, for invalid_input
 	Message string `json:"message"`
+	Hint    string `json:"hint,omitempty"` // what to do next; R24.6
 }
 
 // Describe turns an error from Call into its structured form.
@@ -84,23 +89,32 @@ func Describe(err error) Error {
 	var fe *service.FieldError
 	switch {
 	case errors.As(err, &fe):
-		return Error{Code: "invalid_input", Field: fe.Field, Message: fe.Err.Error()}
+		return Error{Code: "invalid_input", Field: fe.Field, Message: fe.Err.Error(),
+			Hint: "Fix the field named in `field` and call again; amounts are decimal strings with at most two decimals and dates are YYYY-MM-DD."}
 	case errors.Is(err, service.ErrPreconditionFailed):
-		return Error{Code: "precondition_failed", Message: err.Error()}
+		return Error{Code: "precondition_failed", Message: err.Error(),
+			Hint: "The current state does not allow this; read the record again (for example with pending_confirmations or upcoming_payments), then retry only if it still applies."}
 	case errors.Is(err, service.ErrIdempotencyConflict):
-		return Error{Code: "idempotency_conflict", Message: err.Error()}
+		return Error{Code: "idempotency_conflict", Message: err.Error(),
+			Hint: "This idempotency_key was already used with different arguments; use a new key for a new operation, or resend the original arguments to get the first result."}
 	case errors.Is(err, service.ErrNoAllowance):
-		return Error{Code: "not_configured", Message: "no weekly allowance is set"}
+		return Error{Code: "not_configured", Message: "no weekly allowance is set",
+			Hint: "Call set_allowance with the amount, currency and week_start_day first."}
 	case errors.Is(err, store.ErrNotFound):
-		return Error{Code: "not_found", Message: err.Error()}
+		return Error{Code: "not_found", Message: err.Error(),
+			Hint: "No record has that id; list the records (list_accounts, list_categories, list_transactions, upcoming_payments) to find the right id."}
 	case errors.Is(err, store.ErrExists):
-		return Error{Code: "conflict", Message: err.Error()}
+		return Error{Code: "conflict", Message: err.Error(),
+			Hint: "That id already exists; choose another id, or use the existing record."}
 	case errors.Is(err, ErrUnknownTool):
-		return Error{Code: "not_found", Message: err.Error()}
+		return Error{Code: "not_found", Message: err.Error(),
+			Hint: "There is no tool with that name, or it is disabled while writes are off; use a tool from the list."}
 	case errors.Is(err, ledger.ErrInvalid):
-		return Error{Code: "invalid_input", Message: err.Error()}
+		return Error{Code: "invalid_input", Message: err.Error(),
+			Hint: "Check the arguments against the tool's input schema and call again."}
 	}
-	return Error{Code: "internal", Message: err.Error()}
+	return Error{Code: "internal", Message: err.Error(),
+		Hint: "Luka failed on its own; retry once, and if it keeps failing tell the owner."}
 }
 
 // decode reads the arguments strictly: unknown fields and wrong types are

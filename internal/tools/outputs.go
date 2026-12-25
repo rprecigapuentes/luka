@@ -1,0 +1,327 @@
+package tools
+
+import "encoding/json"
+
+// The output schemas below are written by hand from the result structs in
+// internal/service. Every amount is a decimal string, every date YYYY-MM-DD.
+// A field is "required" when its struct tag has no omitempty, so the schema
+// says exactly which keys a client can rely on.
+
+const (
+	sAmount = `{"type":"string","description":"Decimal string with two decimals, e.g. \"35000.00\"; negative for a debt."}`
+	sDate   = `{"type":"string","description":"Date, YYYY-MM-DD."}`
+	sStr    = `{"type":"string"}`
+	sBool   = `{"type":"boolean"}`
+	sInt    = `{"type":"integer"}`
+	sCur    = `{"type":"string","enum":["COP","USD","EUR"],"description":"Currency code."}`
+	sWarn   = `{"type":"array","items":{"type":"string"},"description":"Names of the due sources that failed; the rest of the answer is still valid."}`
+	sBals   = `{"type":"object","description":"Balance after the write, by account id.","additionalProperties":` + sAmount + `}`
+)
+
+const outAccountView = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string","description":"Account id."},
+    "name":{"type":"string"},
+    "kind":{"type":"string","enum":["savings","cash","credit_card","loan","receivable","payable"]},
+    "currency":` + sCur + `,
+    "opening":{"type":"string","description":"Signed opening balance, decimal string."},
+    "opening_date":` + sDate + `
+  },
+  "required":["id","name","kind","currency","opening","opening_date"]
+}`
+
+const outCategoryView = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string","description":"Category id."},
+    "name":{"type":"string"},
+    "in_allowance":{"type":"boolean","description":"Whether expenses here count against the weekly allowance."}
+  },
+  "required":["id","name","in_allowance"]
+}`
+
+const outTransactionView = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string","description":"Transaction id."},
+    "date":` + sDate + `,
+    "kind":{"type":"string","enum":["expense","income","transfer"]},
+    "amount":` + sAmount + `,
+    "currency":` + sCur + `,
+    "category":{"type":"string","description":"Category id; absent for income and transfers."},
+    "description":{"type":"string"},
+    "entries":{"type":"array","description":"The signed movement on each account.","items":{
+      "type":"object",
+      "properties":{"account":{"type":"string","description":"Account id."},"amount":` + sAmount + `},
+      "required":["account","amount"]}},
+    "source":{"type":"string","description":"Which interface wrote it, e.g. mcp."},
+    "voided_at":{"type":"string","description":"RFC 3339 time it was voided; absent when it counts."},
+    "void_reason":{"type":"string"}
+  },
+  "required":["id","date","kind","amount","currency","entries","source"]
+}`
+
+// outWriteResult is what record_expense, record_income, transfer and
+// void_transaction return.
+const outWriteResult = `{
+  "type":"object",
+  "properties":{
+    "transaction":` + outTransactionView + `,
+    "balances":` + sBals + `,
+    "replayed":{"type":"boolean","description":"True when the idempotency key had been used and this is the first result again."},
+    "allowance_left":{"type":"string","description":"What is left of this week's allowance, when one is set."}
+  },
+  "required":["transaction","balances"]
+}`
+
+const outAllowanceView = `{
+  "type":"object",
+  "properties":{
+    "week_from":` + sDate + `,
+    "week_to":` + sDate + `,
+    "currency":` + sCur + `,
+    "allowance":` + sAmount + `,
+    "carried_over":{"type":"string","description":"Carried over from earlier weeks, decimal string; negative if overspent."},
+    "spent":{"type":"string","description":"Spent in allowance categories this week, decimal string."},
+    "left":{"type":"string","description":"What is left this week, decimal string."}
+  },
+  "required":["week_from","week_to","currency","allowance","carried_over","spent","left"]
+}`
+
+const outObligationView = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string","description":"Obligation id."},
+    "kind":{"type":"string","enum":["recurring","one_off"]},
+    "direction":{"type":"string","enum":["outflow","inflow"]},
+    "name":{"type":"string"},
+    "payee":{"type":"string"},
+    "amount_kind":{"type":"string","enum":["fixed","variable"]},
+    "amount":` + sAmount + `,
+    "amount_min":` + sAmount + `,
+    "amount_max":` + sAmount + `,
+    "currency":` + sCur + `,
+    "account":{"type":"string","description":"Default account id."},
+    "category":{"type":"string","description":"Category id."},
+    "frequency":{"type":"string","enum":["weekly","monthly","yearly"]},
+    "interval":{"type":"integer"},
+    "due_day":{"type":"integer"},
+    "due_month":{"type":"integer"},
+    "due_weekday":{"type":"integer","description":"0 = Sunday to 6 = Saturday."},
+    "weekend_rule":{"type":"string","enum":["none","previous","next"]},
+    "due_on":{"type":"string","description":"Date of a one-off obligation, YYYY-MM-DD."},
+    "starts_on":` + sDate + `,
+    "ends_on":{"type":"string","description":"Last day it can fall due, YYYY-MM-DD."},
+    "auto_debit":{"type":"boolean"},
+    "late_fee":` + sAmount + `,
+    "notes":{"type":"string"},
+    "created_at":{"type":"string","description":"RFC 3339 time."},
+    "source":{"type":"string"},
+    "rev":{"type":"integer","description":"Revision, grows with each update."}
+  },
+  "required":["id","kind","direction","name","amount_kind","amount","currency","weekend_rule","starts_on","auto_debit","created_at","source","rev"]
+}`
+
+const outPaymentView = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string"},
+    "obligation_id":{"type":"string"},
+    "due_date":` + sDate + `,
+    "status":{"type":"string","enum":["paid","skipped"]},
+    "expected_amount":` + sAmount + `,
+    "paid_on":{"type":"string","description":"Date paid, YYYY-MM-DD; absent for a skipped occurrence."},
+    "transaction_id":{"type":"string","description":"The transaction that records it, when there is one."},
+    "created_tx":{"type":"boolean","description":"True when marking it paid created the transaction."},
+    "voided_at":{"type":"string","description":"RFC 3339 time; set once the payment is voided."},
+    "void_reason":{"type":"string"},
+    "voided_source":{"type":"string"},
+    "created_at":{"type":"string","description":"RFC 3339 time."},
+    "source":{"type":"string"},
+    "rev":{"type":"integer"}
+  },
+  "required":["id","obligation_id","due_date","status","expected_amount","created_tx","created_at","source","rev"]
+}`
+
+const outObligationResult = `{
+  "type":"object",
+  "properties":{
+    "obligation":` + outObligationView + `,
+    "replayed":{"type":"boolean","description":"True when the idempotency key had been used and this is the first result again."}
+  },
+  "required":["obligation"]
+}`
+
+const outPaymentResult = `{
+  "type":"object",
+  "properties":{
+    "payment":` + outPaymentView + `,
+    "transaction":` + outTransactionView + `,
+    "replayed":{"type":"boolean","description":"True when the idempotency key had been used and this is the first result again."}
+  },
+  "required":["payment"]
+}`
+
+const outDueItem = `{
+  "type":"object",
+  "properties":{
+    "obligation_id":{"type":"string","description":"Absent for an item of a due source."},
+    "item_id":{"type":"string","description":"<obligation id>:<due date>, or the source's item id."},
+    "name":{"type":"string"},
+    "payee":{"type":"string"},
+    "due":{"type":"string","description":"Due date, YYYY-MM-DD."},
+    "amount":{"type":"string","description":"Expected amount, decimal string; the typical one for a variable obligation."},
+    "amount_kind":{"type":"string","enum":["fixed","variable"]},
+    "amount_min":` + sAmount + `,
+    "amount_max":` + sAmount + `,
+    "currency":` + sCur + `,
+    "direction":{"type":"string","enum":["outflow","inflow"]},
+    "source":{"type":"string","description":"Where the item comes from: obligations or the name a due source gave it."},
+    "auto_debit":{"type":"boolean"},
+    "late_fee":` + sAmount + `,
+    "days_overdue":{"type":"integer","description":"Today minus the due date for an overdue item, else 0."},
+    "status":{"type":"string","enum":["paid","skipped","overdue","pending"],"description":"Set by commitments_summary only."},
+    "question":{"type":"string","description":"Plain question to ask the owner; set by pending_confirmations only."},
+    "confirm_with":{"type":"string","description":"Tool that records the answer; set by pending_confirmations only."}
+  },
+  "required":["item_id","name","due","amount","amount_kind","currency","direction","source","auto_debit","days_overdue"]
+}`
+
+const outDueItems = `{"type":"array","items":` + outDueItem + `}`
+
+const outSectionTotals = `{
+  "type":"object",
+  "description":"Totals by currency; a currency with no item in the section is absent. Currencies are never added together.",
+  "additionalProperties":{
+    "type":"object",
+    "properties":{"outflow":` + sAmount + `,"inflow":` + sAmount + `},
+    "required":["outflow","inflow"]
+  }
+}`
+
+const outCurrencyCommitments = `{
+  "type":"object",
+  "properties":{
+    "fixed_commitments":` + sAmount + `,
+    "fixed_income":` + sAmount + `,
+    "difference":{"type":"string","description":"fixed_income minus fixed_commitments; negative when commitments exceed income."},
+    "variable_commitments":{"type":"string","description":"Typical amounts of variable outflows, decimal string; not in the fixed figures."},
+    "variable_income":{"type":"string","description":"Typical amounts of variable inflows, decimal string; not in the fixed figures."},
+    "outflow_count":{"type":"integer"},
+    "inflow_count":{"type":"integer"},
+    "items":` + outDueItems + `
+  },
+  "required":["fixed_commitments","fixed_income","difference","variable_commitments","variable_income","outflow_count","inflow_count","items"]
+}`
+
+func obj(s string) json.RawMessage { return json.RawMessage(s) }
+
+// outputs maps each tool name to its output schema.
+var outputs = map[string]json.RawMessage{
+	"create_account":  obj(outAccountView),
+	"create_category": obj(outCategoryView),
+	"set_allowance":   obj(outAllowanceView),
+	"week_allowance":  obj(outAllowanceView),
+	"list_accounts": obj(`{
+  "type":"object",
+  "properties":{"accounts":{"type":"array","items":` + outAccountView + `}},
+  "required":["accounts"]
+}`),
+	"list_categories": obj(`{
+  "type":"object",
+  "properties":{"categories":{"type":"array","items":` + outCategoryView + `}},
+  "required":["categories"]
+}`),
+	"record_expense":   obj(outWriteResult),
+	"record_income":    obj(outWriteResult),
+	"transfer":         obj(outWriteResult),
+	"void_transaction": obj(outWriteResult),
+	"list_transactions": obj(`{
+  "type":"object",
+  "properties":{
+    "transactions":{"type":"array","description":"Oldest first; voided ones are marked by voided_at.","items":` + outTransactionView + `},
+    "totals":{
+      "type":"object",
+      "description":"Income and expense by currency over the whole filter; transfers and voided rows are not counted.",
+      "additionalProperties":{
+        "type":"object",
+        "properties":{"income":` + sAmount + `,"expense":` + sAmount + `},
+        "required":["income","expense"]
+      }
+    }
+  },
+  "required":["transactions","totals"]
+}`),
+	"balances": obj(`{
+  "type":"object",
+  "properties":{
+    "accounts":{"type":"array","items":{
+      "type":"object",
+      "properties":{
+        "id":{"type":"string"},
+        "name":{"type":"string"},
+        "kind":{"type":"string","enum":["savings","cash","credit_card","loan","receivable","payable"]},
+        "currency":` + sCur + `,
+        "balance":{"type":"string","description":"Current balance, signed decimal string."}
+      },
+      "required":["id","name","kind","currency","balance"]
+    }},
+    "totals":{
+      "type":"object",
+      "description":"Per currency: total assets, total debt (positive) and net worth.",
+      "additionalProperties":{
+        "type":"object",
+        "properties":{"assets":` + sAmount + `,"debt":` + sAmount + `,"net_worth":` + sAmount + `},
+        "required":["assets","debt","net_worth"]
+      }
+    }
+  },
+  "required":["accounts","totals"]
+}`),
+	"record_obligation":       obj(outObligationResult),
+	"update_obligation":       obj(outObligationResult),
+	"mark_obligation_paid":    obj(outPaymentResult),
+	"void_obligation_payment": obj(outPaymentResult),
+	"upcoming_payments": obj(`{
+  "type":"object",
+  "properties":{
+    "today":{"type":"string","description":"Today in America/Bogota, YYYY-MM-DD."},
+    "overdue":{"type":"array","description":"Most overdue first.","items":` + outDueItem + `},
+    "due_today":` + outDueItems + `,
+    "upcoming":{"type":"array","description":"Ascending by due date.","items":` + outDueItem + `},
+    "totals":{
+      "type":"object",
+      "description":"Totals of each section over the whole window, also when the lists are cut.",
+      "properties":{"overdue":` + outSectionTotals + `,"due_today":` + outSectionTotals + `,"upcoming":` + outSectionTotals + `},
+      "required":["overdue","due_today","upcoming"]
+    },
+    "remaining":{"type":"integer","description":"Items left out because the lists are cut at 100; 0 when nothing was cut."},
+    "hint":{"type":"string","description":"How to narrow the window; present only when items were cut."},
+    "warnings":` + sWarn + `
+  },
+  "required":["today","overdue","due_today","upcoming","totals","remaining"]
+}`),
+	"pending_confirmations": obj(`{
+  "type":"object",
+  "properties":{
+    "today":{"type":"string","description":"Today in America/Bogota, YYYY-MM-DD."},
+    "items":{"type":"array","description":"Most overdue first; each carries a question and confirm_with.","items":` + outDueItem + `},
+    "warnings":` + sWarn + `
+  },
+  "required":["today","items"]
+}`),
+	"commitments_summary": obj(`{
+  "type":"object",
+  "properties":{
+    "month":{"type":"string","description":"The requested month, YYYY-MM."},
+    "currencies":{
+      "type":"object",
+      "description":"Figures by currency; a currency with no item in the month is absent.",
+      "additionalProperties":` + outCurrencyCommitments + `
+    },
+    "warnings":` + sWarn + `
+  },
+  "required":["month","currencies"]
+}`),
+}
