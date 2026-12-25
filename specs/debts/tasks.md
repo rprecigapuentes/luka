@@ -27,3 +27,10 @@ Kept in `docs/research/overnight-report-2026-12-23.md`. State: DB-T1 in progress
 
 - Renumbered 2026-12-24: bills (0005), the export token (0006) and backup acknowledgements (0007) landed first, so debts is migration `0008_debts.sql`, schema version 8, export format 4 (the store's migration procedure, FK-off for the accounts rebuild, must be generalized from version 4 to this version in DB-T3).
 - DB-T5a round-2 audit PASS (2026-12-24). Carry-overs: `void_transaction` has no system-account check and can void an informal debt's origination transfer (DB-T5c must close it, R21.17); the origination-key collision fix and `update_obligation`/default-account paths have no dedicated regression test; names refuse only Cc control characters (zero-width, RTL override, U+FEFF and invalid UTF-8 are stored; consider rejecting Cf and invalid UTF-8); the collision error text says "different input".
+
+## State at 2026-12-25 (quota stop at 88 % of the 5-hour window)
+
+- Done and merged: DB-T1, DB-T2, DB-T3 (#42), DB-T4 (#43), DB-T5a (#44, two audit rounds PASS). Backup phase complete (specs/backup/tasks.md). Fix for `backup status` age merged (#45).
+- Next card: DB-T5b (`record_debt_payment`, rows above), tests first by a test-writer subagent in a worktree branch `db-t5b` from main, then implementer, auditor, CI, `scripts/merge-pr.sh`. Then DB-T5c (also closes `void_transaction` on a system-account origination transfer, see carry-overs), DB-T6 (+ `DueSource` for bills), DB-T7 gate, DB-T8 deferred. Then the investments spec (phase 11; 13 findings in `investments-audit-findings-round2.md` in the notes folder).
+- Tool count now 20 (12 legacy + 7 bills + `record_debt`); debts will reach 23, budget 30 (R24.8).
+- Reminders: the orchestrator deploys; do not release. dotfiles#1 (backup timer) is merged and CI runs there.
