@@ -150,6 +150,9 @@ func (s *Service) account(ctx context.Context, fieldName, id string) (ledger.Acc
 	if errors.Is(err, store.ErrNotFound) {
 		return ledger.Account{}, invalid(fieldName, "unknown account %q", id)
 	}
+	if err == nil && (a.Kind == ledger.Receivable || a.Kind == ledger.Payable) {
+		return ledger.Account{}, invalid(fieldName, "account %q is system-managed; informal debts move its money", id)
+	}
 	return a, err
 }
 

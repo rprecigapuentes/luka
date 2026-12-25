@@ -88,6 +88,9 @@ type Error struct {
 func Describe(err error) Error {
 	var fe *service.FieldError
 	switch {
+	case errors.Is(err, service.ErrTooLarge) && errors.As(err, &fe):
+		return Error{Code: "too_large", Field: fe.Field, Message: fe.Err.Error(),
+			Hint: "Shorten the field named in `field` (names 200 characters, notes 2,000) and call again."}
 	case errors.As(err, &fe):
 		return Error{Code: "invalid_input", Field: fe.Field, Message: fe.Err.Error(),
 			Hint: "Fix the field named in `field` and call again; amounts are decimal strings with at most two decimals and dates are YYYY-MM-DD."}
@@ -266,7 +269,7 @@ func str(desc string) string {
 func prop(name, desc string) string { return fmt.Sprintf("%q:%s", name, str(desc)) }
 
 func all(svc *service.Service) []Tool {
-	return append(legacyTools(svc), billTools(svc)...)
+	return append(append(legacyTools(svc), billTools(svc)...), debtTools(svc)...)
 }
 
 func legacyTools(svc *service.Service) []Tool {

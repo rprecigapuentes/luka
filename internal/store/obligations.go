@@ -36,6 +36,7 @@ type Obligation struct {
 // AccountState is what an obligation needs to know about its account.
 type AccountState struct {
 	Currency string
+	Kind     string
 	Archived bool
 }
 
@@ -141,7 +142,7 @@ func (t *ObligationTx) Obligation(id string) (Obligation, error) {
 func (t *ObligationTx) Account(id string) (AccountState, error) {
 	var a AccountState
 	var archived sql.NullString
-	err := t.tx.QueryRowContext(t.ctx, `SELECT currency, archived_at FROM accounts WHERE id = ?`, id).Scan(&a.Currency, &archived)
+	err := t.tx.QueryRowContext(t.ctx, `SELECT currency, kind, archived_at FROM accounts WHERE id = ?`, id).Scan(&a.Currency, &a.Kind, &archived)
 	if errors.Is(err, sql.ErrNoRows) {
 		return AccountState{}, fmt.Errorf("%w: account %s", ErrNotFound, id)
 	}

@@ -507,6 +507,8 @@ func checkRefs(tx *store.ObligationTx, o store.Obligation, account, category boo
 			return invalid("account", "unknown account %q", o.AccountID)
 		case err != nil:
 			return err
+		case a.Kind == string(ledger.Receivable) || a.Kind == string(ledger.Payable):
+			return invalid("account", "account %q is system-managed; informal debts move its money", o.AccountID)
 		case a.Archived:
 			return invalid("account", "account %q is archived", o.AccountID)
 		case a.Currency != o.Currency:

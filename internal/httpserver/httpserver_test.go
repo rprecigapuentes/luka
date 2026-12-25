@@ -161,8 +161,8 @@ func TestMCPToolsFollowTheTokenScope(t *testing.T) {
 		}
 		return len(res.Tools)
 	}
-	if n := count(f.token(t, "luka:read luka:write")); n != 19 {
-		t.Fatalf("read+write token sees %d tools, want 19", n)
+	if n := count(f.token(t, "luka:read luka:write")); n != 20 {
+		t.Fatalf("read+write token sees %d tools, want 20", n)
 	}
 	if n := count(f.token(t, "luka:read")); n != 8 {
 		t.Fatalf("read token sees %d tools, want 8", n)

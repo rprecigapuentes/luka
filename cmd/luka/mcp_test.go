@@ -50,8 +50,8 @@ func TestMCPCommandServesSevenToolsWithWritesEnabled(t *testing.T) {
 	if v := cs.InitializeResult().ProtocolVersion; v != "2026-07-28" {
 		t.Fatalf("protocol version = %q", v)
 	}
-	if n := toolNames(t, cs); n != 19 {
-		t.Fatalf("%d tools, want 19", n)
+	if n := toolNames(t, cs); n != 20 {
+		t.Fatalf("%d tools, want 20", n)
 	}
 	_ = cs.Close()
 	select {

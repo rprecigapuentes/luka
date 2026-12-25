@@ -163,6 +163,66 @@ const outPaymentResult = `{
   "required":["payment"]
 }`
 
+const outDebtView = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string","description":"Debt id."},
+    "kind":{"type":"string","enum":["loan","card_plan","informal"]},
+    "name":{"type":"string"},
+    "notes":{"type":"string"},
+    "account":{"type":"string","description":"Account id."},
+    "counterparty":{"type":"string","description":"informal only: the person's name."},
+    "direction":{"type":"string","enum":["i_owe","owed_to_me"],"description":"informal only."},
+    "purchase_transaction_id":{"type":"string","description":"card_plan only."},
+    "origination_transaction_id":{"type":"string","description":"informal only: the transfer that moved the money."},
+    "opened_on":{"type":"string","description":"informal only, YYYY-MM-DD."},
+    "principal":{"type":"string","description":"Decimal string with two decimals, e.g. \"50000.00\"."},
+    "currency":` + sCur + `,
+    "rate":{"type":"string","description":"Percentage as given, e.g. \"28.5\"."},
+    "rate_convention":{"type":"string","enum":["ea","nmv","em"]},
+    "schedule_kind":{"type":"string","enum":["french","constant_principal"]},
+    "installments":{"type":"integer"},
+    "first_due_date":{"type":"string","description":"Loans and card plans, YYYY-MM-DD."},
+    "due_day":{"type":"integer"},
+    "insurance_kind":{"type":"string","enum":["none","fixed","per_mille_balance"]},
+    "insurance_fixed":{"type":"string","description":"Per installment, decimal string."},
+    "insurance_per_mille":{"type":"string"},
+    "fee_per_installment":{"type":"string","description":"Decimal string with two decimals."},
+    "created_at":{"type":"string","description":"RFC 3339 time."},
+    "source":{"type":"string"}
+  },
+  "required":["id","kind","account","principal","currency","rate","rate_convention","schedule_kind","installments","insurance_kind","fee_per_installment","created_at","source"]
+}`
+
+const outScheduleSummary = `{
+  "type":"object",
+  "description":"The computed schedule: it is never stored.",
+  "properties":{
+    "installments":{"type":"integer"},
+    "first_due_date":{"type":"string","description":"YYYY-MM-DD."},
+    "last_due_date":{"type":"string","description":"YYYY-MM-DD."},
+    "installment_amount":{"type":"string","description":"Total of the first installment: principal, interest, insurance and fee."},
+    "last_installment_amount":{"type":"string","description":"Total of the last installment, which absorbs the rounding residual."},
+    "total_principal":` + sAmount + `,
+    "total_interest":` + sAmount + `,
+    "total_insurance":` + sAmount + `,
+    "total_fees":` + sAmount + `,
+    "total_to_pay":{"type":"string","description":"Principal, interest, insurance and fees over the whole schedule."}
+  },
+  "required":["installments","first_due_date","last_due_date","installment_amount","last_installment_amount","total_principal","total_interest","total_insurance","total_fees","total_to_pay"]
+}`
+
+const outDebtResult = `{
+  "type":"object",
+  "properties":{
+    "debt":` + outDebtView + `,
+    "schedule":` + outScheduleSummary + `,
+    "transaction":` + outTransactionView + `,
+    "replayed":{"type":"boolean","description":"True when the idempotency key had been used and this is the first result again."}
+  },
+  "required":["debt"]
+}`
+
 const outDueItem = `{
   "type":"object",
   "properties":{
@@ -279,6 +339,7 @@ var outputs = map[string]json.RawMessage{
   },
   "required":["accounts","totals"]
 }`),
+	"record_debt":             obj(outDebtResult),
 	"record_obligation":       obj(outObligationResult),
 	"update_obligation":       obj(outObligationResult),
 	"mark_obligation_paid":    obj(outPaymentResult),
