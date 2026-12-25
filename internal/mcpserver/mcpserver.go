@@ -31,14 +31,19 @@ func New(reg *tools.Registry, version string) *mcp.Server {
 	})
 	for _, t := range reg.List() {
 		falseVal := false
+		read := t.Risk == tools.Read
+		// void_transaction and void_record set a state, so repeating them
+		// changes nothing more; other writes add a row each time (R24.3).
+		idempotent := read || t.Name == "void_transaction" || t.Name == "void_record"
 		srv.AddTool(&mcp.Tool{
-			Name:        t.Name,
-			Description: t.Description,
-			InputSchema: t.Input,
+			Name:         t.Name,
+			Description:  t.Description,
+			InputSchema:  t.Input,
+			OutputSchema: t.Output,
 			Annotations: &mcp.ToolAnnotations{
-				ReadOnlyHint:    t.Risk == tools.Read,
+				ReadOnlyHint:    read,
 				DestructiveHint: &falseVal,
-				IdempotentHint:  true,
+				IdempotentHint:  idempotent,
 				OpenWorldHint:   &falseVal,
 			},
 		}, handler(reg, t.Name))
