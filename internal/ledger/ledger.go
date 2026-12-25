@@ -58,7 +58,6 @@ const (
 	Loan       AccountKind = "loan"
 
 	// Receivable and Payable are system-managed kinds for informal debts.
-	// Stub for the DB-T3 tests: valid() does not accept them yet.
 	Receivable AccountKind = "receivable"
 	Payable    AccountKind = "payable"
 )

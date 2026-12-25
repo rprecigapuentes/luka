@@ -463,6 +463,13 @@ func validateFormats(table string, row map[string]any) error {
 			return fmt.Errorf("export: empty %s.%s", table, col)
 		}
 	}
+	if table == "debts" {
+		for _, col := range []string{"first_due_date", "opened_on", "closed_on"} {
+			if value, ok := row[col]; ok && value == "" {
+				return fmt.Errorf("export: empty %s.%s", table, col)
+			}
+		}
+	}
 	for _, col := range []string{"date", "opening_date", "starts_on", "ends_on", "on_date", "due_on", "due_date", "paid_on", "first_due_date", "opened_on", "closed_on"} {
 		if value, ok := row[col]; ok && value != nil && value != "" {
 			text, ok := value.(string)

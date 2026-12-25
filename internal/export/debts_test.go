@@ -709,8 +709,8 @@ func TestImportValidatesDebtRows(t *testing.T) {
 		"source missing": {"voided_source": nil},
 	})
 	// Dates and timestamps.
-	add("format", "debts", "d-loan", map[string]map[string]any{"first due date": {"first_due_date": "soon"}, "created_at": {"created_at": "yesterday"}, "closed_on": {"closed_on": "2026-13-45"}})
-	add("format", "debts", "d-inf", map[string]map[string]any{"opened_on": {"opened_on": "yesterday"}})
+	add("format", "debts", "d-loan", map[string]map[string]any{"first due date": {"first_due_date": "soon"}, "created_at": {"created_at": "yesterday"}, "closed_on": {"closed_on": "2026-13-45"}, "empty first due date": {"first_due_date": ""}, "empty closed_on": {"closed_on": ""}})
+	add("format", "debts", "d-inf", map[string]map[string]any{"opened_on": {"opened_on": "yesterday"}, "empty opened_on": {"opened_on": ""}})
 	add("format", "debt_events", "e-pay", map[string]map[string]any{"on_date": {"on_date": "2027-13-45"}, "empty on_date": {"on_date": ""}, "created_at": {"created_at": "never"}})
 	// References.
 	add("references", "debt_events", "e-pay", map[string]map[string]any{
