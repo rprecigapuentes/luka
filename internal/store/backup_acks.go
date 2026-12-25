@@ -1,6 +1,9 @@
 package store
 
-import "context"
+import (
+	"context"
+	"time"
+)
 
 // Retention of the backup tables (R37.2c, R37.2f).
 const (
@@ -91,4 +94,25 @@ func (s *Store) BackupAcks(ctx context.Context) ([]BackupAck, error) {
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// BackupStale reports whether the morning reminder should warn that no
+// verified backup copy exists (R37.3): no acknowledgement received (created_at)
+// in the last 7 days, and an export token (not revoked, not expired at now)
+// created more than 7 days ago. Both limits are strict.
+func (s *Store) BackupStale(ctx context.Context, now time.Time) (bool, error) {
+	cut := now.Add(-7 * 24 * time.Hour).UTC().Format(time.RFC3339Nano)
+	var ack, tok int
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM backup_acks WHERE julianday(created_at) >= julianday(?)`, cut).Scan(&ack); err != nil {
+		return false, err
+	}
+	if ack > 0 {
+		return false, nil
+	}
+	nowS := now.UTC().Format(time.RFC3339Nano)
+	if err := s.db.QueryRowContext(ctx, `SELECT count(*) FROM api_tokens WHERE scope='export' AND revoked_at IS NULL
+		AND (expires_at IS NULL OR julianday(expires_at) > julianday(?)) AND julianday(created_at) < julianday(?)`, nowS, cut).Scan(&tok); err != nil {
+		return false, err
+	}
+	return tok > 0, nil
 }

@@ -25,11 +25,14 @@ type ReminderData struct {
 	Inflows []DueItemView
 	// Warnings names each due source that failed.
 	Warnings []string
+	// StaleBackup is true when the backup has gone unverified for more than
+	// 7 days (R37.3); the message then ends with its own line.
+	StaleBackup bool
 }
 
 // Empty reports whether there is nothing to report (R33.5).
 func (d *ReminderData) Empty() bool {
-	return d == nil || len(d.DueToday)+len(d.Overdue)+len(d.Upcoming)+len(d.Inflows) == 0
+	return d == nil || (len(d.DueToday)+len(d.Overdue)+len(d.Upcoming)+len(d.Inflows) == 0 && !d.StaleBackup)
 }
 
 // ReminderItems returns the due data of the reminder, built from the complete
@@ -67,5 +70,10 @@ func (s *Service) ReminderItems(ctx context.Context) (*ReminderData, error) {
 			d.Upcoming = append(d.Upcoming, v)
 		}
 	}
+	stale, err := s.db.BackupStale(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
+	d.StaleBackup = stale
 	return d, nil
 }
