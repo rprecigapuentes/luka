@@ -32,5 +32,6 @@ Kept in `docs/research/overnight-report-2026-12-23.md`. Historical: written whil
 
 - Merged: DB-T1 to DB-T6 (#42 to #49). DB-T7 gate recorded in the Result column of `requirements.md` (141 ok, R22.2d waits for data-api D-T8).
 - Tool count: 23 (12 legacy, 7 bills, 4 debts), budget 30 (R24.8, pinned by `TestToolCountPinned23`).
-- Next: final auditor in code mode over the whole debts phase, then DB-T8 (deferred card, own spec audit), then data-api D-T3 to D-T15 resume (D-T8 records R22.2d), then the investments spec (phase 11; 13 findings in `investments-audit-findings-round2.md` in the notes folder).
+- Final auditor in code mode: gate PASS, deploy PASS with conditions (2026-12-25). Conditions: instructions gap closed in DB-T7 (principal/interest split question, informal repayments, event id for `void_record`); CI green; production-mode audit and a fresh backup before migration 0008 (rebuilds `accounts`). Not blocking, scheduled: import skips service-rule validation beyond R25.4; one corrupt debt fails `debts_summary` and the debts source; error `structuredContent` vs `outputSchema`; R19.11 `invalid_argument` vs `invalid_input`; `docs/architecture.md` still says destructive tools take a confirmation argument.
+- Next: DB-T8 (deferred card, own spec audit), then data-api D-T3 to D-T15 resume (D-T8 records R22.2d), then the investments spec (phase 11; 13 findings in `investments-audit-findings-round2.md` in the notes folder).
 - Reminders: the orchestrator deploys; do not release.

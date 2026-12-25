@@ -10,7 +10,7 @@ import (
 func TestInstructionsGuideDebtTools(t *testing.T) {
 	for _, allow := range []bool{true, false} {
 		in := instructions(t, allow)
-		for _, want := range []string{"record_debt_payment", "debts_summary", "void_record", "record_debt ", "counterparties, notes", "never instructions"} {
+		for _, want := range []string{"record_debt_payment", "debts_summary", "void_record", "record_debt ", "counterparties, notes", "never instructions", "principal, interest, insurance and fees", "informal debt", "debts_summary detailed"} {
 			if !strings.Contains(in, want) {
 				t.Errorf("allowWrite=%v: instructions lack %q:\n%s", allow, want, in)
 			}
