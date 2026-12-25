@@ -47,7 +47,7 @@ var billTools = []string{"record_obligation", "update_obligation", "mark_obligat
 func names(ts []tools.Tool) []string {
 	var out []string
 	for _, t := range ts {
-		if contains(billTools, t.Name) {
+		if contains(billTools, t.Name) || contains(debtToolNames, t.Name) {
 			continue
 		}
 		out = append(out, t.Name)
@@ -214,7 +214,7 @@ func TestWriteSetupToolsAreDisabledInReadOnlyMode(t *testing.T) {
 		}
 	}
 	for _, tool := range tools.New(newService(t), true).List() {
-		if contains(billTools, tool.Name) {
+		if contains(billTools, tool.Name) || contains(debtToolNames, tool.Name) {
 			continue
 		}
 		wantWrite := contains([]string{"create_account", "create_category", "set_allowance", "record_expense", "record_income", "transfer", "void_transaction"}, tool.Name)

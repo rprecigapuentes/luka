@@ -68,13 +68,13 @@ func isBill(name string) bool {
 	return false
 }
 
-// legacyNames is the tool list without the bill tools: the original twelve
+// legacyNames is the tool list without the bill tools and record_debt: the original twelve
 // tests look only at it, so they pass before and after BL-T7.
 func legacyNames(t *testing.T, cs *mcp.ClientSession) []string {
 	t.Helper()
 	var out []string
 	for _, n := range listNames(t, cs) {
-		if !isBill(n) {
+		if !isBill(n) && n != "record_debt" {
 			out = append(out, n)
 		}
 	}

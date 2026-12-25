@@ -266,7 +266,7 @@ func str(desc string) string {
 func prop(name, desc string) string { return fmt.Sprintf("%q:%s", name, str(desc)) }
 
 func all(svc *service.Service) []Tool {
-	return append(legacyTools(svc), billTools(svc)...)
+	return append(append(legacyTools(svc), billTools(svc)...), debtTools(svc)...)
 }
 
 func legacyTools(svc *service.Service) []Tool {
