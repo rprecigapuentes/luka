@@ -1152,3 +1152,68 @@ func TestRecordDebtInvalidTermsNamed(t *testing.T) {
 	// The same terms with the field fixed work: the rejections were about that field.
 	f.record(t, loanIn("fine"))
 }
+
+// Audit DB-T5a finding 1: the bills tools must not write on system accounts
+// either (R22.6, net-worth invariants R22.6f/g).
+func TestSystemAccountsRejectedByBillsTools(t *testing.T) {
+	ctx := context.Background()
+	f := debtSetup(t)
+	f.record(t, f.informal(t, "lent", "Ana", "owed_to_me", "nu", "COP", "100000.00"))
+	borrowed := informalIn("borrowed")
+	borrowed.Direction, borrowed.Counterparty = "i_owe", "Beto"
+	f.record(t, borrowed)
+	ids := []string{f.ofKind(t, "receivable")[0].ID, f.ofKind(t, "payable")[0].ID}
+	for _, id := range ids {
+		_, err := f.svc.RecordObligation(ctx, service.ObligationInput{Kind: "one_off", Name: "x", Amount: "1000", Currency: "COP",
+			DueOn: "2026-12-30", Account: id, IdempotencyKey: k("ob"), Source: "mcp"})
+		if got := fieldOf(err); got != "account" {
+			t.Errorf("record_obligation on %s: err = %v, want a rejection naming account", id, err)
+		}
+	}
+	ob, err := f.svc.RecordObligation(ctx, service.ObligationInput{Kind: "one_off", Name: "ok", Amount: "1000", Currency: "COP",
+		DueOn: "2026-12-30", Account: "nu", IdempotencyKey: k("ob2"), Source: "mcp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := f.totals(t, "COP")
+	for _, id := range ids {
+		_, err := f.svc.MarkObligationPaid(ctx, service.MarkPaidInput{ObligationID: ob.Obligation.ID, DueDate: "2026-12-30",
+			Account: id, Category: "home", IdempotencyKey: k("pay"), Source: "mcp"})
+		if got := fieldOf(err); got != "account" {
+			t.Errorf("mark_obligation_paid on %s: err = %v, want a rejection naming account", id, err)
+		}
+	}
+	if after := f.totals(t, "COP"); after != before {
+		t.Fatalf("totals changed by rejected writes: %+v -> %+v", before, after)
+	}
+}
+
+// Audit DB-T5a finding 2: names are trimmed (one counterparty for "Ana" and
+// "Ana "), blank or control-character names are refused.
+func TestDebtNamesSanitized(t *testing.T) {
+	f := debtSetup(t)
+	a := f.informal(t, "one", "Ana", "owed_to_me", "nu", "COP", "1000.00")
+	b := f.informal(t, "two", "  Ana  ", "owed_to_me", "nu", "COP", "1000.00")
+	f.record(t, a)
+	got := f.record(t, b)
+	if got.Debt.Counterparty != "Ana" {
+		t.Fatalf("counterparty = %q, want the trimmed name", got.Debt.Counterparty)
+	}
+	for name, mut := range map[string]func(*service.DebtInput){
+		"blank counterparty":   func(in *service.DebtInput) { in.Counterparty = "   " },
+		"control counterparty": func(in *service.DebtInput) { in.Counterparty = "An\x00a" },
+		"control name":         func(in *service.DebtInput) { in.Name = "x\x07y" },
+		"control notes":        func(in *service.DebtInput) { in.Notes = "a\x00b" },
+	} {
+		in := f.informal(t, "bad-"+name, "Ana", "owed_to_me", "nu", "COP", "1000.00")
+		mut(&in)
+		if _, err := f.svc.RecordDebt(context.Background(), in); err == nil || fieldOf(err) == "" {
+			t.Errorf("%s: err = %v, want a field error", name, err)
+		}
+	}
+	in := f.informal(t, "ok-notes", "Ana", "owed_to_me", "nu", "COP", "1000.00")
+	in.Notes = "line one\nline two\tend"
+	if _, err := f.svc.RecordDebt(context.Background(), in); err != nil {
+		t.Fatalf("notes with newline and tab: %v", err)
+	}
+}

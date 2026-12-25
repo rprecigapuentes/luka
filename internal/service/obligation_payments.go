@@ -321,6 +321,8 @@ func (s *Service) createFor(tx *store.ObligationTx, ob store.Obligation, in Mark
 		return store.Record{}, invalid("account", "unknown account %q", accID)
 	case err != nil:
 		return store.Record{}, err
+	case st.Kind == string(ledger.Receivable) || st.Kind == string(ledger.Payable):
+		return store.Record{}, invalid("account", "account %q is system-managed; informal debts move its money", accID)
 	case st.Archived:
 		return store.Record{}, invalid("account", "account %q is archived", accID)
 	case st.Currency != ob.Currency:

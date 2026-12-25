@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/rprecigapuentes/luka/internal/debt"
@@ -123,6 +124,16 @@ const opRecordDebt = "record_debt"
 func (s *Service) RecordDebt(ctx context.Context, in DebtInput) (*DebtResult, error) {
 	if err := checkWrite(in.IdempotencyKey, in.Source); err != nil {
 		return nil, err
+	}
+	// Names are trimmed; control characters are refused (notes may hold newlines and tabs).
+	in.Name, in.Counterparty = strings.TrimSpace(in.Name), strings.TrimSpace(in.Counterparty)
+	for _, t := range []struct{ name, v string }{{"name", in.Name}, {"counterparty", in.Counterparty}} {
+		if strings.IndexFunc(t.v, unicode.IsControl) >= 0 {
+			return nil, invalid(t.name, "must not contain control characters")
+		}
+	}
+	if strings.IndexFunc(in.Notes, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' && r != '\r' }) >= 0 {
+		return nil, invalid("notes", "must not contain control characters")
 	}
 	for _, t := range []struct {
 		name, v string
@@ -255,6 +266,9 @@ func (s *Service) buildDebt(tx *store.ObligationTx, in DebtInput) (*DebtResult, 
 			return nil, err
 		}
 		if err := tx.AddTransaction(tr, in.IdempotencyKey+":origination", in.Source, s.now()); err != nil {
+			if errors.Is(err, store.ErrExists) {
+				return nil, fmt.Errorf("%w: the key's origination slot is already used by another write", store.ErrIdempotencyMismatch)
+			}
 			return nil, err
 		}
 		d.OriginationTxID = tr.ID
