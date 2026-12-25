@@ -293,6 +293,65 @@ const outVoidRecordResult = `{
   "required":["kind","id","debt_id","voided_at","void_reason","voided_source"]
 }`
 
+const outDebtSummaryRow = `{
+  "type":"object",
+  "properties":{
+    "id":{"type":"string","description":"Debt id."},
+    "kind":{"type":"string","enum":["loan","card_plan","informal"]},
+    "name":{"type":"string"},
+    "currency":` + sCur + `,
+    "counterparty":{"type":"string","description":"informal only: the person's name."},
+    "direction":{"type":"string","enum":["i_owe","owed_to_me"],"description":"informal only."},
+    "principal":{"type":"string","description":"Original principal, decimal string with two decimals."},
+    "remaining_principal":{"type":"string","description":"Principal not yet paid, decimal string with two decimals."},
+    "interest_to_pay":{"type":"string","description":"Scheduled interest not yet paid; zero when closed or informal."},
+    "fees_to_pay":{"type":"string","description":"Scheduled insurance and fees not yet paid; zero when closed."},
+    "next_due_date":{"type":["string","null"],"description":"First unpaid installment, YYYY-MM-DD; null when closed or informal."},
+    "next_due_amount":{"type":["string","null"],"description":"Total of the first unpaid installment; null when closed or informal."},
+    "installments_paid":{"type":"integer"},
+    "installments_remaining":{"type":"integer"},
+    "projected_payoff_date":{"type":["string","null"],"description":"Due date of the last installment, YYYY-MM-DD; null when closed or informal."},
+    "closed_on":{"type":"string","description":"Date the principal reached zero; absent while open."},
+    "notes":{"type":"string","description":"detailed only."},
+    "events":{"type":"array","description":"detailed only: the payments and settlements that count, oldest first.","items":` + outDebtEventView + `}
+  },
+  "required":["id","kind","currency","principal","remaining_principal","interest_to_pay","fees_to_pay","next_due_date","next_due_amount","installments_paid","installments_remaining","projected_payoff_date"]
+}`
+
+const outDebtsSummary = `{
+  "type":"object",
+  "properties":{
+    "totals":{
+      "type":"object",
+      "description":"By currency over every debt in the filter, also when the rows are cut. Currencies are never added together; owed_to_me informal debts are not in total_owed or principal.",
+      "additionalProperties":{
+        "type":"object",
+        "properties":{
+          "total_owed":{"type":"string","description":"Remaining principal plus interest to pay."},
+          "principal":{"type":"string","description":"Remaining principal."},
+          "interest_to_pay":` + sAmount + `,
+          "fees_to_pay":{"type":"string","description":"Insurance and fees still to pay; not in total_owed."},
+          "owed_to_me":{"type":"string","description":"Remaining principal of informal debts owed to you."}
+        },
+        "required":["total_owed","principal","interest_to_pay","fees_to_pay","owed_to_me"]
+      }
+    },
+    "debts":{"type":"array","items":` + outDebtSummaryRow + `},
+    "counterparties":{"type":"array","description":"Net informal balance per person and currency; zero nets are left out.","items":{
+      "type":"object",
+      "properties":{
+        "counterparty":{"type":"string"},
+        "currency":` + sCur + `,
+        "direction":{"type":"string","enum":["owed_to_me","i_owe"],"description":"owed_to_me when the person owes you the net, i_owe when you owe them."},
+        "amount":{"type":"string","description":"Net amount, decimal string, never negative."}
+      },
+      "required":["counterparty","currency","direction","amount"]}},
+    "remaining":{"type":"integer","description":"Debts left out because the list is cut at 100; 0 when nothing was cut."},
+    "hint":{"type":"string","description":"How to narrow the query; present only when rows were cut."}
+  },
+  "required":["totals","debts","counterparties","remaining"]
+}`
+
 const outDueItem = `{
   "type":"object",
   "properties":{
@@ -412,6 +471,7 @@ var outputs = map[string]json.RawMessage{
 	"record_debt":             obj(outDebtResult),
 	"record_debt_payment":     obj(outDebtPaymentResult),
 	"void_record":             obj(outVoidRecordResult),
+	"debts_summary":           obj(outDebtsSummary),
 	"record_obligation":       obj(outObligationResult),
 	"update_obligation":       obj(outObligationResult),
 	"mark_obligation_paid":    obj(outPaymentResult),
