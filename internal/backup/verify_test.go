@@ -481,7 +481,7 @@ func TestPullCleansTemporaries(t *testing.T) { // R35.4c
 			o.Hooks.BeforeRename = func(string) error { return errors.New("synthetic") }
 		},
 		"newer format": func(e *env, o *backup.Options) {
-			e.srv.serve(withManifest(t, l.archive, func(m map[string]any) { m["format"] = 4 }))
+			e.srv.serve(withManifest(t, l.archive, func(m map[string]any) { m["format"] = 5 }))
 		},
 		"cancelled context": func(e *env, o *backup.Options) {},
 	}

@@ -139,8 +139,8 @@ func snapshotRows(t *testing.T, db *store.Store, table string) []map[string]any 
 func TestExportFormat3Bills(t *testing.T) {
 	dir, _, raw := exportBills(t)
 	m := readManifest(t, dir)
-	if m["format"] != float64(3) || m["schema_version"] != float64(7) {
-		t.Fatalf("format=%v schema_version=%v, want 3 and 7", m["format"], m["schema_version"])
+	if m["format"] != float64(4) || m["schema_version"] != float64(8) {
+		t.Fatalf("format=%v schema_version=%v, want 4 and 8", m["format"], m["schema_version"])
 	}
 	tables := m["tables"].(map[string]any)
 	for name, rows := range map[string]int{"obligations": 5, "obligation_payments": 4} {
@@ -152,8 +152,8 @@ func TestExportFormat3Bills(t *testing.T) {
 			t.Errorf("%s.json has %d rows, want %d", name, got, rows)
 		}
 	}
-	if len(tables) != 10 {
-		t.Errorf("manifest lists %d tables, want 10", len(tables))
+	if len(tables) != 13 {
+		t.Errorf("manifest lists %d tables, want 13", len(tables))
 	}
 	obs := byID(readRows(t, dir, "obligations"))
 	rent := obs["o-rent"]
@@ -209,13 +209,13 @@ func TestImportLegacyEmptyBills(t *testing.T) {
 				t.Errorf("%s has %d rows after a legacy import, want 0", table, len(rows))
 			}
 		}
-		// The imported database is a normal format-3 source afterwards.
+		// The imported database is a normal format-4 source afterwards.
 		out := t.TempDir()
 		if err := export.Export(ctx, dst, out, clock()); err != nil {
 			t.Fatal(err)
 		}
-		if readManifest(t, out)["format"] != float64(3) {
-			t.Error("re-export is not format 3")
+		if readManifest(t, out)["format"] != float64(4) {
+			t.Error("re-export is not format 4")
 		}
 	}
 	t.Run("format 1", func(t *testing.T) { check(t, "testdata/format1") })
@@ -405,8 +405,8 @@ func listFiles(t *testing.T, dir string) map[string]string {
 // R32.5
 func TestExportOmitsIdempotency(t *testing.T) {
 	dir, _, _ := exportBills(t)
-	if readManifest(t, dir)["format"] != float64(3) {
-		t.Fatal("not a format 3 export")
+	if readManifest(t, dir)["format"] != float64(4) {
+		t.Fatal("not a format 4 export")
 	}
 	if _, ok := readManifest(t, dir)["tables"].(map[string]any)["idempotency_records"]; ok {
 		t.Error("manifest lists idempotency_records")
@@ -422,8 +422,8 @@ func TestExportOmitsIdempotency(t *testing.T) {
 func TestExportOmitsReminderState(t *testing.T) {
 	ctx := context.Background()
 	dir, _, _ := exportBills(t)
-	if readManifest(t, dir)["format"] != float64(3) {
-		t.Fatal("not a format 3 export")
+	if readManifest(t, dir)["format"] != float64(4) {
+		t.Fatal("not a format 4 export")
 	}
 	if _, ok := readManifest(t, dir)["tables"].(map[string]any)["reminder_state"]; ok {
 		t.Error("manifest lists reminder_state")
