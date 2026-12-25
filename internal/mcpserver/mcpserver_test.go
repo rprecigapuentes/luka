@@ -74,7 +74,7 @@ func legacyNames(t *testing.T, cs *mcp.ClientSession) []string {
 	t.Helper()
 	var out []string
 	for _, n := range listNames(t, cs) {
-		if !isBill(n) && n != "record_debt" && n != "record_debt_payment" {
+		if !isBill(n) && n != "record_debt" && n != "record_debt_payment" && n != "void_record" {
 			out = append(out, n)
 		}
 	}

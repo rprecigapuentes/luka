@@ -275,6 +275,24 @@ const outDebtPaymentResult = `{
   "required":["event","progress"]
 }`
 
+const outVoidRecordResult = `{
+  "type":"object",
+  "properties":{
+    "kind":{"type":"string","enum":["debt_event","debt"]},
+    "id":{"type":"string","description":"Id of the voided event or debt."},
+    "debt_id":{"type":"string","description":"The debt the record belongs to."},
+    "voided_at":{"type":"string","description":"RFC 3339 time it was voided."},
+    "void_reason":{"type":"string"},
+    "voided_source":{"type":"string","description":"Which interface voided it, e.g. mcp."},
+    "principal_transaction":` + outTransactionView + `,
+    "cost_transaction":` + outTransactionView + `,
+    "origination_transaction":` + outTransactionView + `,
+    "progress":` + outDebtProgress + `,
+    "replayed":{"type":"boolean","description":"True when the idempotency key had been used and this is the first result again."}
+  },
+  "required":["kind","id","debt_id","voided_at","void_reason","voided_source"]
+}`
+
 const outDueItem = `{
   "type":"object",
   "properties":{
@@ -393,6 +411,7 @@ var outputs = map[string]json.RawMessage{
 }`),
 	"record_debt":             obj(outDebtResult),
 	"record_debt_payment":     obj(outDebtPaymentResult),
+	"void_record":             obj(outVoidRecordResult),
 	"record_obligation":       obj(outObligationResult),
 	"update_obligation":       obj(outObligationResult),
 	"mark_obligation_paid":    obj(outPaymentResult),
