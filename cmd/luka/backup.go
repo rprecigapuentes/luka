@@ -140,6 +140,9 @@ func formatAge(d time.Duration) string {
 	if d < 0 {
 		d = 0
 	}
+	if d < time.Hour {
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	}
 	h := int(d.Hours())
 	return fmt.Sprintf("%dd%dh", h/24, h%24)
 }
