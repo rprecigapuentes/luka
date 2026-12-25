@@ -400,9 +400,23 @@ func RenderMessage(d *service.ReminderData) (title, body string, priority int, o
 		}
 		return b.String(), shown
 	}
+	tail, room := "", MaxBodyBytes
+	if d.StaleBackup {
+		tail = StaleBackupLine
+		room = MaxBodyBytes - len(tail) - 2
+	}
+	join := func(items string) string {
+		if tail == "" {
+			return items
+		}
+		if items == "" {
+			return tail
+		}
+		return items + "\n\n" + tail
+	}
 	full, _ := render(total)
-	if len(full) <= MaxBodyBytes {
-		return Title, full, priority, 0
+	if len(full) <= room {
+		return Title, join(full), priority, 0
 	}
 	// Cut at an item boundary, leaving room for the line with the count.
 	for n := total - 1; n >= 0; n-- {
@@ -413,11 +427,11 @@ func RenderMessage(d *service.ReminderData) (title, body string, priority int, o
 		if text != "" {
 			out = text + "\n\n" + line
 		}
-		if len(out) <= MaxBodyBytes {
-			return Title, out, priority, left
+		if len(out) <= room {
+			return Title, join(out), priority, left
 		}
 	}
-	return Title, fmt.Sprintf("... and %d more items not shown", total), priority, total
+	return Title, join(fmt.Sprintf("... and %d more items not shown", total)), priority, total
 }
 
 func itemLine(inflow bool, it service.DueItemView) string {

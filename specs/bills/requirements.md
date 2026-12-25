@@ -233,7 +233,7 @@ Out: reminder channels other than ntfy, national holidays (open question 1), ban
 | R33.4b | THE SYSTEM SHALL name each item and its amount and currency in the message, in the three sections | reminder: TestMessageNamesItemsAndAmounts | — |
 | R33.4c | THE SYSTEM SHALL include items from registered due sources | reminder: TestMessageIncludesSources | — |
 | R33.4d | THE SYSTEM SHALL build the message from the complete due-item collection, not from the 100-item capped view, so more than 100 short items all appear while the text stays under 4,000 bytes | reminder: TestMessageNotLimitedByViewCap | — |
-| R33.5 | WHEN there is no outflow due today, overdue or in the next 3 days and no unconfirmed inflow due today or overdue THE SYSTEM SHALL send nothing | reminder: TestNothingToReportSendsNothing | — |
+| R33.5 | WHEN there is no outflow due today, overdue or in the next 3 days and no unconfirmed inflow due today or overdue, and no stale-backup line (backup R37.3) THE SYSTEM SHALL send nothing | reminder: TestNothingToReportSendsNothing | — |
 | R33.6 | WHEN a day has been handled (message sent, or nothing to report) THE SYSTEM SHALL store `last_run_on` in the database | reminder: TestStoresLastRunOn (int) | — |
 | R33.6b | WHEN the process restarts on a handled day THE SYSTEM SHALL NOT send again | reminder: TestNoResendAfterRestart (int) | — |
 | R33.6c | WHEN the process starts after the send time on an unhandled day THE SYSTEM SHALL send once | reminder: TestCatchUpSendsOnce (int) | — |

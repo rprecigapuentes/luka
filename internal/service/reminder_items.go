@@ -70,5 +70,10 @@ func (s *Service) ReminderItems(ctx context.Context) (*ReminderData, error) {
 			d.Upcoming = append(d.Upcoming, v)
 		}
 	}
+	stale, err := s.db.BackupStale(ctx, s.now())
+	if err != nil {
+		return nil, err
+	}
+	d.StaleBackup = stale
 	return d, nil
 }
