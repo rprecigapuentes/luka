@@ -45,5 +45,24 @@ func debtTools(svc *service.Service) []Tool {
 					return svc.RecordDebt(ctx, in)
 				}),
 		},
+		{
+			Name:        "record_debt_payment",
+			Description: "Record a payment on a loan or card plan, or a settlement of an informal debt, split into principal, interest, insurance and fees. For example: paying the first installment of a loan from account nu is debt_id the loan's id, principal \"3704.64\", interest \"1055.82\", account \"nu\". With an account the principal moves to the debt's account and the costs are recorded as one expense. Returns the event and the debt's progress.",
+			Risk:        Write,
+			Input: schema([]string{"debt_id", "idempotency_key"}, strings.Join([]string{
+				prop("debt_id", "Id of the debt, from record_debt."),
+				prop("date", "Payment date, "+debtDateDoc+" Defaults to today."),
+				prop("principal", debtMoneyDoc+" Part that reduces the debt; at most the remaining principal. An informal settlement needs a principal above zero."),
+				prop("interest", debtMoneyDoc+" Interest paid; not for informal debts."),
+				prop("insurance", debtMoneyDoc+" Insurance paid; not for informal debts."),
+				prop("fees", debtMoneyDoc+" Fees paid; not for informal debts."),
+				prop("account", "Account id that pays. Optional for a loan or card plan (without it only the payment is recorded and no money moves); for an informal debt, your account that pays or receives the money (not a loan, credit card or system account)."),
+				prop("notes", "Free text note. At most 2,000 characters."),
+				prop("idempotency_key", billKeyDoc)}, ",")),
+			handler: handleWrite(func(in *service.DebtPaymentInput, s string) { in.Source = s },
+				func(ctx context.Context, in service.DebtPaymentInput) (any, error) {
+					return svc.RecordDebtPayment(ctx, in)
+				}),
+		},
 	}
 }

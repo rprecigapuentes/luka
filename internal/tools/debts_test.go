@@ -12,7 +12,7 @@ import (
 
 // DB-T5a: the record_debt tool. The legacy tests that list tool names skip
 // debtToolNames, as they skip the bill tools.
-var debtToolNames = []string{"record_debt"}
+var debtToolNames = []string{"record_debt", "record_debt_payment"}
 
 const debtKey = `"idempotency_key":`
 

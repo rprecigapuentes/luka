@@ -32,7 +32,7 @@ func path(v any, p ...string) string {
 	return s
 }
 
-// scenario calls all 20 tools at least once, reads before and after the data
+// scenario calls all 21 tools at least once, reads before and after the data
 // exists (empty lists are where output schemas usually break), and every call
 // succeeds.
 func scenario() []step {
@@ -71,7 +71,11 @@ func scenario() []step {
 		{tool: "void_obligation_payment", args: func(v map[string]string) map[string]any {
 			return map[string]any{"obligation_id": v["obl"], "due_date": "2026-12-15", "reason": "mistake", "idempotency_key": "o4"}
 		}},
-		{tool: "record_debt", args: fixed(map[string]any{"kind": "informal", "name": "lent to Ana", "counterparty": "Ana", "direction": "owed_to_me", "account": "nu", "principal": "20000", "currency": "COP", "opened_on": "2026-12-22", "idempotency_key": "d1"})},
+		{tool: "record_debt", args: fixed(map[string]any{"kind": "informal", "name": "lent to Ana", "counterparty": "Ana", "direction": "owed_to_me", "account": "nu", "principal": "20000", "currency": "COP", "opened_on": "2026-12-22", "idempotency_key": "d1"}),
+			save: map[string]string{"debt": "debt.id"}},
+		{tool: "record_debt_payment", args: func(v map[string]string) map[string]any {
+			return map[string]any{"debt_id": v["debt"], "principal": "5000.00", "account": "nu", "date": "2026-12-22", "idempotency_key": "dp1"}
+		}},
 	}
 }
 
@@ -185,8 +189,8 @@ func TestStructuredContentValidates(t *testing.T) {
 			t.Errorf("scenario never called %s", name)
 		}
 	}
-	if len(tl) != 20 {
-		t.Errorf("%d tools listed, want the 20 existing ones", len(tl))
+	if len(tl) != 21 {
+		t.Errorf("%d tools listed, want the 21 existing ones", len(tl))
 	}
 }
 
@@ -296,8 +300,8 @@ func TestToolErrorShape(t *testing.T) {
 // every other write.
 func TestToolAnnotations(t *testing.T) {
 	tl := listed(t, connect(t, true))
-	if len(tl) != 20 {
-		t.Fatalf("%d tools listed, want 20", len(tl))
+	if len(tl) != 21 {
+		t.Fatalf("%d tools listed, want 21", len(tl))
 	}
 	for name, tool := range tl {
 		a := tool.Annotations
