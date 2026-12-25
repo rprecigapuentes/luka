@@ -268,6 +268,9 @@ func (s *Service) buildPayment(tx *store.ObligationTx, in DebtPaymentInput) (*De
 	}
 	if in.Account != "" && costs.IsPositive() {
 		if err := tx.EnsureCategory("debt_costs", "Debt costs"); err != nil {
+			if errors.Is(err, store.ErrCategoryNotUsable) {
+				return nil, fmt.Errorf("%w: the category debt_costs already exists but counts in the allowance or is archived; rename or fix it first", ErrPreconditionFailed)
+			}
 			return nil, err
 		}
 		lt, err := ledger.NewExpense(s.newID(), date, acc, costs, "debt_costs", "Debt costs")
@@ -295,6 +298,9 @@ func (s *Service) buildPayment(tx *store.ObligationTx, in DebtPaymentInput) (*De
 	ev.Seq = seq
 	// State by replay, including this event.
 	all, interestPaid, err := tx.DebtEvents(d.ID)
+	if errors.Is(err, store.ErrAmountOverflow) {
+		return nil, invalid("interest", "the total interest paid on this debt would be too large")
+	}
 	if err != nil {
 		return nil, err
 	}

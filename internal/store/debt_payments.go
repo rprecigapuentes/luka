@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"math"
 
 	"github.com/rprecigapuentes/luka/internal/debt"
 )
@@ -56,6 +57,9 @@ func (t *ObligationTx) DebtEvents(debtID string) ([]debt.Event, int64, error) {
 			return nil, 0, err
 		}
 		e.Seq = int(seq)
+		if e.Interest > math.MaxInt64-interest {
+			return nil, 0, ErrAmountOverflow
+		}
 		interest += e.Interest
 		out = append(out, e)
 	}
@@ -90,7 +94,26 @@ func (t *ObligationTx) CloseDebt(id, date string) error {
 	return err
 }
 
+// ErrAmountOverflow means a total of stored amounts no longer fits an int64.
+var ErrAmountOverflow = errors.New("store: total amount too large")
+
+// ErrCategoryNotUsable means an existing category cannot hold system-written
+// expenses (it counts in the allowance or is archived).
+var ErrCategoryNotUsable = errors.New("store: category cannot be used for debt costs")
+
+// EnsureCategory creates the category outside the allowance when it does not
+// exist. An existing one is reused only when it is outside the allowance and not archived.
 func (t *ObligationTx) EnsureCategory(id, name string) error {
-	_, err := t.tx.ExecContext(t.ctx, `INSERT OR IGNORE INTO categories (id, name, in_allowance) VALUES (?,?,0)`, id, name)
-	return err
+	if _, err := t.tx.ExecContext(t.ctx, `INSERT OR IGNORE INTO categories (id, name, in_allowance) VALUES (?,?,0)`, id, name); err != nil {
+		return err
+	}
+	var inAllowance int
+	var archived sql.NullString
+	if err := t.tx.QueryRowContext(t.ctx, `SELECT in_allowance, archived_at FROM categories WHERE id = ?`, id).Scan(&inAllowance, &archived); err != nil {
+		return err
+	}
+	if inAllowance != 0 || archived.Valid {
+		return fmt.Errorf("%w: %q counts in the allowance or is archived", ErrCategoryNotUsable, id)
+	}
+	return nil
 }

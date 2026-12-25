@@ -1487,3 +1487,63 @@ func TestPaymentInputsValidated(t *testing.T) {
 	}
 	f.wantEvents(t, 1, 0)
 }
+
+// Audit DB-T5b finding 1: debt_costs is created outside the allowance on first
+// use; an existing one that counts in the allowance or is archived is refused,
+// not silently reused.
+func TestPaymentRefusesUnusableDebtCostsCategory(t *testing.T) {
+	for name, setup := range map[string]string{
+		"in allowance": `INSERT INTO categories (id, name, in_allowance) VALUES ('debt_costs', 'Mine', 1)`,
+		"archived":     `INSERT INTO categories (id, name, in_allowance, archived_at) VALUES ('debt_costs', 'Mine', 0, '2026-12-01T00:00:00Z')`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := debtSetup(t)
+			debtID := f.record(t, loanIn("loan")).Debt.ID
+			if _, err := f.raw(t).Exec(setup); err != nil {
+				t.Fatal(err)
+			}
+			in := payIn(debtID, "p1")
+			in.Date, in.Principal, in.Interest, in.Account = "2026-12-20", "1000.00", "500.00", "nu"
+			_, err := f.svc.RecordDebtPayment(context.Background(), in)
+			if !errors.Is(err, service.ErrPreconditionFailed) {
+				t.Fatalf("err = %v, want precondition_failed", err)
+			}
+			if n := len(f.eventRows(t, "")); n != 0 {
+				t.Fatalf("%d events written by a refused payment", n)
+			}
+		})
+	}
+	// The ordinary case still creates it outside the allowance.
+	f := debtSetup(t)
+	debtID := f.record(t, loanIn("loan")).Debt.ID
+	in := payIn(debtID, "p2")
+	in.Date, in.Principal, in.Interest, in.Account = "2026-12-20", "1000.00", "500.00", "nu"
+	f.pay(t, in)
+	var inAllowance int
+	if err := f.raw(t).QueryRow(`SELECT in_allowance FROM categories WHERE id = 'debt_costs'`).Scan(&inAllowance); err != nil || inAllowance != 0 {
+		t.Fatalf("debt_costs in_allowance = %d, %v; want 0", inAllowance, err)
+	}
+}
+
+// Audit DB-T5b finding 2: the interest paid on a debt, summed over events, must
+// not overflow int64.
+func TestInterestPaidOverflowRejected(t *testing.T) {
+	f := debtSetup(t)
+	debtID := f.record(t, loanIn("loan")).Debt.ID
+	big := "92233720368547758.07"
+	first := payIn(debtID, "p1")
+	first.Date, first.Interest = "2026-12-20", big
+	_, err1 := f.svc.RecordDebtPayment(context.Background(), first)
+	second := payIn(debtID, "p2")
+	second.Date, second.Interest = "2026-12-21", big
+	res, err2 := f.svc.RecordDebtPayment(context.Background(), second)
+	if err2 == nil {
+		t.Fatalf("second payment accepted, interest_paid = %s (first err %v)", res.Progress.InterestPaid, err1)
+	}
+	if res != nil && strings.HasPrefix(res.Progress.InterestPaid, "-") {
+		t.Fatalf("negative interest paid %s", res.Progress.InterestPaid)
+	}
+	if got := fieldOf(err2); err1 == nil && got != "interest" {
+		t.Fatalf("err = %v, want a rejection naming interest", err2)
+	}
+}
