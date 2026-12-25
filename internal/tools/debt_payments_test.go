@@ -22,8 +22,8 @@ func TestRecordDebtPaymentToolRegistration(t *testing.T) {
 	if tl.Risk != tools.Write {
 		t.Errorf("risk = %s, want write", tl.Risk)
 	}
-	if n := len(tl.Description); n >= 700 {
-		t.Errorf("description has %d characters, want fewer than 700", n)
+	if n := len(tl.Description); n >= 600 {
+		t.Errorf("description has %d characters, want fewer than 600", n)
 	}
 	if d := strings.ToLower(tl.Description); !strings.Contains(d, "example") && !strings.Contains(d, "e.g.") {
 		t.Errorf("description has no example: %q", tl.Description)
