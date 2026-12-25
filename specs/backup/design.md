@@ -69,7 +69,7 @@ The `luka` binary on the PCs is built from this repository (`go build ./cmd/luka
 
 1. Pick a copy: `ls ~/Backups/luka/daily ~/Backups/luka/monthly`.
 2. Extract: `mkdir restore && tar -xf luka-YYYY-MM-DD.tar -C restore`.
-3. **Local:** `luka import --dir restore --db ~/luka-restored.db`, then `luka serve` against it; compare `balances` with what the owner remembers.
+3. **Local:** `luka import --db ~/luka-restored.db restore`, then `luka serve` against it; compare `balances` with what the owner remembers.
 4. **New server:** install the binary and service as in the deploy docs, copy the extracted directory, run `luka import`, start the service, create OAuth and export tokens again (they are never exported), re-register the MCP connector, run the restic restore only if the off-site copy is newer. After the server is restored from an older copy, the first pull on each PC needs `luka backup pull --accept-regression` once (R35.12), because the restored revision is below the newest kept copy's.
 5. Check: schema version, row counts per table from the manifest, `luka backup status`.
 
