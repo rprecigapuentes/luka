@@ -15,9 +15,9 @@ Requirements: [requirements.md](requirements.md). ADR: [0005](../../docs/adr/000
 | `internal/decimal` | exact decimals over `math/big.Rat`: parse with a maximum scale, format, half-even rounding, compare |
 | `internal/debt` | pure: rate conversion, schedules, state by replay |
 | `internal/service` | debt use cases: compose the pure code with the store and the ledger; idempotency; ledger transactions for payments; `void_record` |
-| `internal/store` | migration 0005 and the debt tables; snapshot support for export format 3 |
+| `internal/store` | migration 0008 and the debt tables; snapshot support for export format 4 |
 | `internal/tools`, `internal/mcpserver` | four tools and the registry foundation |
-| `internal/export` | format 3 |
+| `internal/export` | format 4 |
 
 ## Rates and schedules
 
@@ -30,10 +30,10 @@ Requirements: [requirements.md](requirements.md). ADR: [0005](../../docs/adr/000
 - **Required terms.** `first_due_date` and `due_day` are required (CHECK) for `loan` and `card_plan`, null for `informal`. `record_debt_payment` on an informal debt accepts only a `settlement` with an `account` (R21.22, R21.22b); all-zero amounts are rejected (R21.23). Partial `credit` is reported separately and does not change `next_due_amount`.
 - **Summary.** `total_owed` = remaining principal + interest to pay; `interest to pay` = max(0, total scheduled interest − interest paid by non-voided events) and `fees_to_pay` = max(0, total scheduled insurance and fees − insurance and fees paid) (R21.15b, R21.15c), so costs paid ahead of principal are never counted twice and a voided event restores them (R21.15d); a debt whose principal reaches zero is closed with zero costs to pay (R21.15e); `total_owed` stays remaining principal + interest to pay, with `fees_to_pay` reported separately (R23.2c). Closed or informal debts return null next due and payoff date and zero interest to pay (R23.2b).
 - **Summary.** `debts_summary` returns per-debt state and, per counterparty and currency, the net of informal principals with direction `owed_to_me` (net positive) or `i_owe` (net negative), zero nets omitted (R23.1b); `owed_to_me` informal debts are excluded from owed totals (R23.1b, R23.1d).
-- **Money scale.** Every money value in tool inputs, outputs and exports is a decimal string in major units (`"12000.00"`), converted to integer minor units for storage (`insurance_fixed`, principals, installment parts). Export format 3 serializes `principal`, `fee_per_installment`, `insurance_fixed` and event amounts as decimal strings in the debt's currency, as format 2 does for ledger amounts.
+- **Money scale.** Every money value in tool inputs, outputs and exports is a decimal string in major units (`"12000.00"`), converted to integer minor units for storage (`insurance_fixed`, principals, installment parts). Export format 4 serializes `principal`, `fee_per_installment`, `insurance_fixed` and event amounts as decimal strings in the debt's currency, as format 2 does for ledger amounts.
 - **Guards.** Payments on a closed debt are rejected (R21.8b); prepayments and `effect` are rejected in this phase (R21.11c), while the columns stay so DB-T8 needs no migration. A plan's principal may not exceed its purchase, nor the sum of non-voided plans on one purchase (R22.2b, R22.2c).
 
-## Schema (migration `0005_debts.sql`)
+## Schema (migration `0008_debts.sql`)
 
 `STRICT`, text ids, integer minor units, decimals as text with `CHECK (length(x) <= 40)`. `rev INTEGER NOT NULL DEFAULT 0` (untracked until a later phase) and `source TEXT NOT NULL` on every table. Idempotency uses `idempotency_records` (migration 0004), claimed in the same SQL transaction as the write.
 
@@ -49,7 +49,7 @@ Indexes (all unconditional on the foreign key column, R19.5): `debts(account_id)
 
 ### Migration procedure
 
-As in 0004 (`accounts` is rebuilt to widen its kind check, R19.9): `foreign_keys=OFF` before `BEGIN` on the dedicated connection and restored on every exit (the store's existing restore, generalized from version 4 to version 5); rebuild `accounts` with its indexes, create the three tables and indexes in one transaction; `PRAGMA foreign_key_check` must be empty or the migration aborts and rolls back; set `schema_meta.version = 5`; failure injection after each phase (R19.3); `PRAGMA foreign_keys` reads 1 on the same store after success and after an injected failure (R19.8). Only `accounts` is rebuilt, with every row copied (R19.2, R19.9); `ledger.NewAccount` accepts the kinds `receivable` and `payable`, and they are not creatable through `create_account` (R19.11).
+As in 0004 (`accounts` is rebuilt to widen its kind check, R19.9): `foreign_keys=OFF` before `BEGIN` on the dedicated connection and restored on every exit (the store's existing restore, generalized from version 4 to version 8); rebuild `accounts` with its indexes, create the three tables and indexes in one transaction; `PRAGMA foreign_key_check` must be empty or the migration aborts and rolls back; set `schema_meta.version = 5`; failure injection after each phase (R19.3); `PRAGMA foreign_keys` reads 1 on the same store after success and after an injected failure (R19.8). Only `accounts` is rebuilt, with every row copied (R19.2, R19.9); `ledger.NewAccount` accepts the kinds `receivable` and `payable`, and they are not creatable through `create_account` (R19.11).
 
 ## Ledger interplay (no new transaction kinds)
 
@@ -86,10 +86,10 @@ As in 0004 (`accounts` is rebuilt to widen its kind check, R19.9): `foreign_keys
 | Idempotency key reused with other input | `idempotency_conflict` |
 | Database busy | tool error `timeout` with retry hint |
 
-## Export format 3
+## Export format 4
 
-`manifest.format = 3`; `counterparties`, `debts` and `debt_events` are exported with every field. `idempotency_records`, tokens and OAuth are never exported (R25.5), as in data-api. Formats 1 and 2 import with empty debt tables; each imported row passes the domain rules (R25.4).
+`manifest.format = 4`; `counterparties`, `debts` and `debt_events` are exported with every field. `idempotency_records`, tokens and OAuth are never exported (R25.5), as in data-api. Formats 1 and 2 import with empty debt tables; each imported row passes the domain rules (R25.4).
 
 ## Testing
 
-Pure packages are table-driven against independent vectors (`gen.py` with Python `decimal`). Service tests are integration tests on SQLite files. The migration test builds a version-4 database from the real scripts with synthetic rows. All data is synthetic.
+Pure packages are table-driven against independent vectors (`gen.py` with Python `decimal`). Service tests are integration tests on SQLite files. The migration test builds a version-7 database from the real scripts with synthetic rows. All data is synthetic.

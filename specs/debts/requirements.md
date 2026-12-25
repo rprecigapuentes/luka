@@ -13,7 +13,7 @@ Each criterion is one behavior and names its test (`package: TestName`, in `<pac
 
 ## Scope
 
-In: debts with rate conventions (E.A., N.M.V., effective monthly), computed schedules, payments split into principal, interest, insurance and fees, card purchases deferred into installments, informal debts with a counterparty, the MCP tools to record and query them, correction by `void_record`, export format 3, migration 0005, and the MCP registry foundation (annotations, output schemas, structured content, error shape) these tools need.
+In: debts with rate conventions (E.A., N.M.V., effective monthly), computed schedules, payments split into principal, interest, insurance and fees, card purchases deferred into installments, informal debts with a counterparty, the MCP tools to record and query them, correction by `void_record`, Export format 4, migration 0008, and the MCP registry foundation (annotations, output schemas, structured content, error shape) these tools need.
 
 Out: schedule kinds other than `french` (interest-only, bullet and `constant_principal` loans), prepayments and payoff simulation (deferred, see Known limits), investments (next spec), bank connections, the REST API for debts (follows data-api), variable-rate indexation, tax logic, undoing any debt event other than the latest one of its debt.
 
@@ -27,21 +27,21 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 - Free text (names, notes) is data; no tool acts on it. Limits: names 200, notes 2,000 characters.
 - The new tables carry `rev` (default 0) but are **not tracked entities** of the data-api change log: `changes_since` does not report them and data-api R15.1 and R15.10 are unchanged until a later phase gives debts REST routes.
 
-## R19. Schema and migration 0005
+## R19. Schema and migration 0008
 
 | ID | Criterion | Test | Result |
 |---|---|---|---|
-| R19.1 | WHEN a version-4 database is opened THE SYSTEM SHALL migrate it to version 5 in one SQL transaction | store: TestMigrate4To5 (int) | — |
+| R19.1 | WHEN a version-7 database is opened THE SYSTEM SHALL migrate it to version 8 in one SQL transaction | store: TestMigrate7To8 (int) | — |
 | R19.2 | WHEN migrating THE SYSTEM SHALL keep every existing row with identical values | store: TestMigrate5KeepsRows (int) | — |
 | R19.3 | IF any statement fails THEN THE SYSTEM SHALL leave the database at version 4, unchanged | store: TestMigrate5RollsBack (int, failure injected per phase) | — |
 | R19.4 | IF `foreign_key_check` reports a row THEN THE SYSTEM SHALL abort before commit | store: TestMigrate5ForeignKeyAbort (int) | — |
 | R19.5 | THE SYSTEM SHALL have, for every foreign key of every new table, an unconditional index whose first column is the key column (checked with `pragma foreign_key_list`) | store: TestMigrate5ForeignKeysIndexed (int) | — |
 | R19.7 | THE SYSTEM SHALL declare primary keys, NOT NULL on required columns and `ON DELETE RESTRICT` on every foreign key of the new tables | store: TestMigrate5ConstraintsDeclared (int) | — |
-| R19.8 | WHEN migration 0005 finishes, by success or injected failure, THE SYSTEM SHALL have `PRAGMA foreign_keys` equal to 1 on the same store (migration 0005 rebuilds `accounts`, so it runs with foreign keys off inside the migration and restores them on every exit) | store: TestMigrate5ForeignKeysRestored (int) | — |
-| R19.9 | WHEN migration 0005 runs THE SYSTEM SHALL widen the `accounts.kind` check to `savings`, `cash`, `credit_card`, `loan`, `receivable` and `payable`, keeping every account row, id and balance identical | store: TestMigrate5AccountKinds (int) | — |
+| R19.8 | WHEN migration 0008 finishes, by success or injected failure, THE SYSTEM SHALL have `PRAGMA foreign_keys` equal to 1 on the same store (migration 0008 rebuilds `accounts`, so it runs with foreign keys off inside the migration and restores them on every exit) | store: TestMigrate5ForeignKeysRestored (int) | — |
+| R19.9 | WHEN migration 0008 runs THE SYSTEM SHALL widen the `accounts.kind` check to `savings`, `cash`, `credit_card`, `loan`, `receivable` and `payable`, keeping every account row, id and balance identical | store: TestMigrate5AccountKinds (int) | — |
 | R19.10 | THE SYSTEM SHALL treat `receivable` as an asset kind and `payable` as a liability kind in net worth, by the sign of their balance as for every account | ledger: TestNetWorthReceivablePayable | — |
 | R19.11 | IF `create_account` is called with kind `receivable` or `payable` THEN THE SYSTEM SHALL reject with `invalid_argument` naming `kind` (system-managed kinds) | tools: TestCreateAccountRejectsSystemKinds | — |
-| R19.6 | WHEN a synthetic version-4 database is migrated THE SYSTEM SHALL give the same balances, totals and allowance weeks as before | store: TestMigrate5SameFigures (int) | — |
+| R19.6 | WHEN a synthetic version-7 database is migrated THE SYSTEM SHALL give the same balances, totals and allowance weeks as before | store: TestMigrate7SameFigures (int) | — |
 
 ## R20. Rates and schedules (pure code, `internal/debt`)
 
@@ -191,13 +191,13 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 | R24.9 | THE SYSTEM SHALL record `source` on every debt, event and counterparty row it writes | service: TestDebtWritesRecordSource (int) | — |
 | R24.10 | WHEN `void_record` or `record_debt_payment` or `record_debt` fails after partly writing THE SYSTEM SHALL roll back every row | service: TestDebtWritesAtomic (int) | — |
 
-## R25. Export format 3
+## R25. Export format 4
 
 | ID | Criterion | Test | Result |
 |---|---|---|---|
-| R25.1 | WHEN `luka export` runs THE SYSTEM SHALL write `counterparties`, `debts` and `debt_events` with `format` 3 | export: TestExportFormat3Tables (int) | — |
+| R25.1 | WHEN `luka export` runs THE SYSTEM SHALL write `counterparties`, `debts` and `debt_events` with `format` 4 | export: TestExportFormat4Tables (int) | — |
 | R25.2 | WHEN a database with synthetic debts is exported and imported THE SYSTEM SHALL reproduce every field of every exported table | export: TestRoundTripDebts (int) | — |
-| R25.3 | WHEN `luka import` reads format 1 or 2 THE SYSTEM SHALL import it with empty debt tables | export: TestImportOlderFormatsDebts (int) | — |
+| R25.3 | WHEN `luka import` reads format 1, 2 or 3 THE SYSTEM SHALL import it with empty debt tables | export: TestImportOlderFormatsDebts (int) | — |
 | R25.4 | WHEN rows are imported THE SYSTEM SHALL apply the domain rules (rate convention, kinds, decimal scales, non-negative amounts, kind-specific columns) and reject invalid rows | export: TestImportValidatesDebtRows (int) | — |
 | R25.5 | THE SYSTEM SHALL NOT export `idempotency_records` or any token or OAuth table | export: TestExportExcludesIdempotencyAndSecrets (int) | — |
 
