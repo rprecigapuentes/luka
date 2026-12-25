@@ -86,7 +86,12 @@ func debtTools(svc *service.Service) []Tool {
 				prop("debt_id", "Only this debt, from record_debt. Omit for every debt that is not voided."),
 				enumProp("response_format", "concise (default) leaves out notes and payments; detailed includes each debt's notes and its payments.", "concise", "detailed")}, ",")),
 			handler: handle(func(ctx context.Context, in service.DebtsSummaryInput, _ string) (any, error) {
-				return svc.DebtsSummary(ctx, in)
+				res, err := svc.DebtsSummary(ctx, in)
+				if err != nil {
+					return nil, err
+				}
+				res.Debts, res.Remaining, res.Hint = Truncate(res.Debts, "debt_id")
+				return res, nil
 			}),
 		},
 	}
