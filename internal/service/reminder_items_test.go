@@ -5,9 +5,11 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/rprecigapuentes/luka/internal/bills"
 	"github.com/rprecigapuentes/luka/internal/service"
+	"github.com/rprecigapuentes/luka/internal/store"
 )
 
 func (f obFixture) reminder(t *testing.T) *service.ReminderData {
@@ -165,5 +167,54 @@ func TestReminderItemsWritesNothing(t *testing.T) {
 	f.reminder(t)
 	if after := f.dumpTables(t); after != before {
 		t.Fatal("ReminderItems changed the database")
+	}
+}
+
+// R37.3-R37.3d: ReminderItems sets StaleBackup from the store at the service
+// clock (2026-12-23 17:00 UTC), and a stale backup alone is not Empty (R37.3c).
+func TestReminderItemsStaleBackup(t *testing.T) {
+	ctx := context.Background()
+	stamp := func(d time.Duration) string { return viewNow.Add(-d).UTC().Format(time.RFC3339Nano) }
+	day := 24 * time.Hour
+
+	f := vSetup(t)
+	d := f.reminder(t)
+	if d.StaleBackup || !d.Empty() {
+		t.Fatalf("no token: StaleBackup=%v Empty=%v, want false, true", d.StaleBackup, d.Empty())
+	}
+
+	if err := f.db.AddAPIToken(ctx, store.APIToken{ID: "t1", Hash: strings.Repeat("a", 64), Scope: "export", CreatedAt: stamp(8 * day)}); err != nil {
+		t.Fatal(err)
+	}
+	d = f.reminder(t)
+	if !d.StaleBackup || d.Empty() {
+		t.Fatalf("old token, no ack: StaleBackup=%v Empty=%v, want true, false", d.StaleBackup, d.Empty())
+	}
+	if len(d.DueToday)+len(d.Overdue)+len(d.Upcoming)+len(d.Inflows) != 0 {
+		t.Fatalf("the stale line is not an item: %+v", d)
+	}
+
+	// With items too, still flagged.
+	f.oneOffBill(t, "rent", viewToday, "1200000", nil)
+	if d = f.reminder(t); !d.StaleBackup || d.Empty() || len(d.DueToday) != 1 {
+		t.Fatalf("with a bill: %+v", d)
+	}
+
+	// A fresh acknowledgement (receipt time) clears it.
+	if _, err := f.db.AddBackupAck(ctx, store.BackupAck{Machine: "m", SHA256: strings.Repeat("b", 64),
+		VerifiedAt: stamp(30 * day), CreatedAt: stamp(day)}); err != nil {
+		t.Fatal(err)
+	}
+	if d = f.reminder(t); d.StaleBackup {
+		t.Fatal("a fresh ack must clear StaleBackup")
+	}
+}
+
+func TestReminderDataEmptyWithStaleBackup(t *testing.T) {
+	if (&service.ReminderData{StaleBackup: true}).Empty() {
+		t.Fatal("StaleBackup alone must not be Empty")
+	}
+	if !(&service.ReminderData{}).Empty() {
+		t.Fatal("zero data is Empty")
 	}
 }

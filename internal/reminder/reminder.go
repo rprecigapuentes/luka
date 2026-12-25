@@ -45,6 +45,10 @@ const (
 	HeadingInflows  = "Income to confirm:"
 )
 
+// StaleBackupLine is the line added when no backup copy was verified for more
+// than 7 days (R37.3). It is not an item and is never cut.
+const StaleBackupLine = "No verified backup copy in 7 days"
+
 // Config is the reminder configuration. Interval is optional: zero means one minute.
 type Config struct {
 	URL, Token string
