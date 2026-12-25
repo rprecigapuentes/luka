@@ -89,7 +89,7 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 
 | R21.12 | WHEN a payment leaves principal zero THE SYSTEM SHALL close the debt with the date | service: TestDebtClosedAtZero (int) | — |
 | R21.13 | WHEN `void_record` voids a debt event THE SYSTEM SHALL void the event and its linked transfer and expense atomically | service: TestVoidDebtEventVoidsLinkedRows (int) | — |
-| R21.13b | IF `void_transaction` is called on a transaction linked to a debt event, or on the origination transaction of an informal debt, THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to use `void_record` | service: TestVoidLinkedTransactionRejected (int) | — |
+| R21.13b | IF `void_transaction` is called on a transaction linked to a debt event, or on the origination transaction of an informal debt, THEN THE SYSTEM SHALL reject with `precondition_failed` and a hint to use `void_record` | service: TestVoidLinkedDebtTransactionRejected (int) | — |
 | R21.13c | IF the event is not the latest non-voided event of its debt THEN THE SYSTEM SHALL reject voiding with `precondition_failed` | service: TestVoidOnlyLatestDebtEvent (int) | — |
 | R21.13d | WHEN voiding reopens principal on a closed debt THE SYSTEM SHALL clear `closed_on` | service: TestVoidReopensDebt (int) | — |
 | R21.14 | THE SYSTEM SHALL count an installment as paid when the cumulative principal paid reaches the cumulative scheduled principal through it, for `french` | debt: TestInstallmentsPaidByPrincipal | — |

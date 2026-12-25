@@ -33,6 +33,7 @@ func (t *ObligationTx) DebtRow(id string) (DebtRow, error) {
 		return d, err
 	}
 	d.Direction, d.OpenedOn, d.FirstDueDate, d.InsurancePerMille = dir.String, opened.String, first.String, per.String
+	d.OriginationTxID, d.PurchaseTxID, d.CounterpartyID = otx.String, ptx.String, cp.String
 	d.DueDay = int(dueDay.Int64)
 	if insFixed.Valid {
 		v := insFixed.Int64

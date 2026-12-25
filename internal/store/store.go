@@ -483,6 +483,22 @@ func (s *Store) VoidTransaction(ctx context.Context, id, reason string, at time.
 	if linked > 0 {
 		return fmt.Errorf("%w: %s", ErrLinkedToPayment, id)
 	}
+	for _, c := range []struct {
+		q   string
+		err error
+	}{
+		{`SELECT count(*) FROM debt_events WHERE voided_at IS NULL AND (principal_tx_id = ?1 OR cost_tx_id = ?1)`, ErrLinkedToDebtEvent},
+		{`SELECT count(*) FROM debts WHERE voided_at IS NULL AND origination_tx_id = ?1`, ErrLinkedToDebtOrigin},
+		{`SELECT count(*) FROM debts WHERE voided_at IS NULL AND purchase_transaction_id = ?1`, ErrLinkedToPlanPurchase},
+	} {
+		var n int
+		if err := tx.QueryRowContext(ctx, c.q, id).Scan(&n); err != nil {
+			return err
+		}
+		if n > 0 {
+			return fmt.Errorf("%w: %s", c.err, id)
+		}
+	}
 	if err := voidTransaction(ctx, tx, rec, reason, at); err != nil {
 		return err
 	}

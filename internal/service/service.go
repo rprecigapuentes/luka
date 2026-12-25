@@ -486,6 +486,12 @@ func (s *Service) Void(ctx context.Context, in VoidInput) (*WriteResult, error) 
 	case errors.Is(err, store.ErrLinkedToPayment):
 		return nil, fmt.Errorf("%w: transaction %s is linked to a payment of an obligation; use void_obligation_payment to void the payment first",
 			ErrPreconditionFailed, in.ID)
+	case errors.Is(err, store.ErrLinkedToDebtEvent):
+		return nil, fmt.Errorf("%w: transaction %s belongs to a debt payment; use void_record (kind debt_event) to void the payment", ErrPreconditionFailed, in.ID)
+	case errors.Is(err, store.ErrLinkedToDebtOrigin):
+		return nil, fmt.Errorf("%w: transaction %s is the origination transfer of an informal debt; use void_record (kind debt) to void the debt", ErrPreconditionFailed, in.ID)
+	case errors.Is(err, store.ErrLinkedToPlanPurchase):
+		return nil, fmt.Errorf("%w: transaction %s is the purchase of a card plan; void the plan first with void_record (kind debt)", ErrPreconditionFailed, in.ID)
 	case err != nil:
 		return nil, err
 	}
