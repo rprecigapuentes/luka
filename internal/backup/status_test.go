@@ -137,3 +137,61 @@ func errString(err error) string {
 	}
 	return err.Error()
 }
+
+// R36.5 (amended 2026-12-24): the age counts from the moment the copy was
+// verified (state.json last_good.time), not from midnight of its date.
+func TestStatusAgeFromLastGoodTime(t *testing.T) {
+	l := buildLedger(t, 1)
+	e := newEnv(t, l)
+	e.seedDaily(l.archive, "2026-12-24")
+	bogota := time.FixedZone("UTC-5", -5*3600)
+	made := time.Date(2026, 12, 24, 22, 8, 0, 0, bogota)
+	state := `{"last_good":{"time":"` + made.Format(time.RFC3339) + `","file":"luka-2026-12-24.tar","revision":1,"sha256":"` + strings.Repeat("a", 64) + `"}}`
+	writeFile(t, e.path("state.json"), []byte(state), 0600)
+	now := time.Date(2026, 12, 24, 22, 15, 0, 0, bogota)
+	info, err := backup.Status(statusOpts(e.dir, now), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Age != 7*time.Minute {
+		t.Fatalf("age = %v, want 7m (the copy was made at 22:08)", info.Age)
+	}
+	if info.Date.Format("2006-01-02") != "2026-12-24" || info.File != "luka-2026-12-24.tar" {
+		t.Fatalf("info = %+v", info)
+	}
+	// --max-age judges the real age too: 7m is within 10m and beyond 5m.
+	if _, err := backup.Status(statusOpts(e.dir, now), 10*time.Minute); err != nil {
+		t.Fatalf("max-age 10m: %v", err)
+	}
+	if _, err := backup.Status(statusOpts(e.dir, now), 5*time.Minute); !errors.Is(err, backup.ErrTooOld) {
+		t.Fatalf("max-age 5m: %v, want ErrTooOld", err)
+	}
+}
+
+// A state.json that names another file, or holds a time in the future or
+// garbage, is not used: the age falls back to the file name's date.
+func TestStatusAgeIgnoresUnusableLastGood(t *testing.T) {
+	bogota := time.FixedZone("UTC-5", -5*3600)
+	now := time.Date(2026, 12, 24, 22, 15, 0, 0, bogota)
+	for name, state := range map[string]string{
+		"other file":  `{"last_good":{"time":"2026-12-24T22:08:00-05:00","file":"luka-2026-12-23.tar","revision":1,"sha256":"x"}}`,
+		"future time": `{"last_good":{"time":"2026-12-25T01:00:00-05:00","file":"luka-2026-12-24.tar","revision":1,"sha256":"x"}}`,
+		"bad time":    `{"last_good":{"time":"yesterday","file":"luka-2026-12-24.tar","revision":1,"sha256":"x"}}`,
+		"corrupt":     `{not json`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := buildLedger(t, 1)
+			e := newEnv(t, l)
+			e.seedDaily(l.archive, "2026-12-24")
+			writeFile(t, e.path("state.json"), []byte(state), 0600)
+			info, err := backup.Status(statusOpts(e.dir, now), 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 22*time.Hour + 15*time.Minute // since 2026-12-24 00:00 in the clock's zone
+			if info.Age != want {
+				t.Fatalf("age = %v, want %v (from the date)", info.Age, want)
+			}
+		})
+	}
+}

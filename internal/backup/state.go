@@ -75,7 +75,8 @@ func writeState(dir string, s stateDoc) error {
 }
 
 // Status reports the newest copy of D/daily by the date in its file name
-// (R36.5). It returns the info together with ErrNoCopy when there is no copy
+// (R36.5); its Age counts from the verification time in state.json when that
+// record is for the same file, else from the start of the date. It returns the info together with ErrNoCopy when there is no copy
 // and with ErrTooOld when maxAge is positive and Age exceeds it.
 func Status(o Options, maxAge time.Duration) (StatusInfo, error) {
 	now := time.Now
@@ -84,9 +85,10 @@ func Status(o Options, maxAge time.Duration) (StatusInfo, error) {
 	}
 	t := now()
 	var info StatusInfo
-	if s := loadState(o.Dir); s.LastFailure != nil {
-		ts, _ := time.Parse(time.RFC3339, s.LastFailure.Time)
-		info.LastFailure = &Problem{Time: ts, Message: s.LastFailure.Message}
+	st := loadState(o.Dir)
+	if st.LastFailure != nil {
+		ts, _ := time.Parse(time.RFC3339, st.LastFailure.Time)
+		info.LastFailure = &Problem{Time: ts, Message: st.LastFailure.Message}
 	}
 	names := listMatching(filepath.Join(o.Dir, "daily"), dailyRe)
 	for i := len(names) - 1; i >= 0; i-- {
@@ -95,6 +97,14 @@ func Status(o Options, maxAge time.Duration) (StatusInfo, error) {
 			continue
 		}
 		info.HasCopy, info.File, info.Date, info.Age = true, names[i], d, t.Sub(d)
+		// The copy's real moment is when it was verified (state.json), when that
+		// record is for this very file and not in the future; otherwise the age
+		// counts from the start of the file name's date.
+		if g := st.LastGood; g != nil && g.File == names[i] {
+			if made, perr := time.Parse(time.RFC3339, g.Time); perr == nil && !made.After(t) {
+				info.Age = t.Sub(made)
+			}
+		}
 		if maxAge > 0 && info.Age > maxAge {
 			return info, ErrTooOld
 		}

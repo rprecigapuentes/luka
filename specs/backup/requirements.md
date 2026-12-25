@@ -97,7 +97,7 @@ Out: encryption of the copies at rest (open question 1), the restic job (ORG-120
 | R36.2b | THE SYSTEM SHALL keep the 6 newest files of `monthly/` and delete older ones | backup: TestRetentionMonthly (int) | — |
 | R36.3 | THE SYSTEM SHALL delete old copies only after the new copy is in place and verified | backup: TestRetentionAfterNewCopy (int) | — |
 | R36.4 | WHEN a machine was off for days THE SYSTEM SHALL keep the old copies, since retention counts files and not days | backup: TestRetentionCountsFilesNotDays | — |
-| R36.5 | WHEN `luka backup status --dir D` runs THE SYSTEM SHALL print the newest good copy's file name, its date and its age | backup: TestStatusPrintsLastGood | — |
+| R36.5 | WHEN `luka backup status --dir D` runs THE SYSTEM SHALL print the newest good copy's file name, its date and its age, the age counting from the time the copy was verified (`state.json` `last_good.time`, when it is for that file and not in the future) and otherwise from the start of the file's date; under one hour it is shown in minutes | backup: TestStatusPrintsLastGood, TestStatusAgeFromLastGoodTime, TestStatusAgeIgnoresUnusableLastGood; cmd/luka: TestFormatAge | — |
 | R36.5b | WHEN `--max-age 7d` is given and the newest copy is older THE SYSTEM SHALL exit non-zero | backup: TestStatusMaxAge | — |
 | R36.5c | WHEN there is no copy THE SYSTEM SHALL say so and exit non-zero | backup: TestStatusNoCopy | — |
 | R36.6 | THE SYSTEM SHALL record in `D/state.json` the time and file of the last good pull | backup: TestStateFileGood (int) | — |
