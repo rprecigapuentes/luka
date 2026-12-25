@@ -32,5 +32,5 @@ Kept in `docs/research/overnight-report-2026-12-23.md`. State: DB-T1 in progress
 
 - Done and merged: DB-T1, DB-T2, DB-T3 (#42), DB-T4 (#43), DB-T5a (#44, two audit rounds PASS). Backup phase complete (specs/backup/tasks.md). Fix for `backup status` age merged (#45).
 - Next card: DB-T5b (`record_debt_payment`, rows above), tests first by a test-writer subagent in a worktree branch `db-t5b` from main, then implementer, auditor, CI, `scripts/merge-pr.sh`. Then DB-T5c (also closes `void_transaction` on a system-account origination transfer, see carry-overs), DB-T6 (+ `DueSource` for bills), DB-T7 gate, DB-T8 deferred. Then the investments spec (phase 11; 13 findings in `investments-audit-findings-round2.md` in the notes folder).
-- Tool count now 20 (12 legacy + 7 bills + `record_debt`); debts will reach 23, budget 30 (R24.8).
+- Tool count now 20 (12 legacy + 7 bills + `record_debt`); debts will reach 21 with `record_debt_payment`, budget 30 (R24.8).
 - Reminders: the orchestrator deploys; do not release. dotfiles#1 (backup timer) is merged and CI runs there.
