@@ -125,8 +125,8 @@ func TestMigrate4To5Bills(t *testing.T) {
 	if err := s.migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
-		t.Fatalf("version=%v, want 7", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
+		t.Fatalf("version=%v, want 8", got)
 	}
 	for _, name := range newBillsTables {
 		if !tableExists(t, s, name) {
@@ -144,7 +144,7 @@ func TestMigrate4To5Bills(t *testing.T) {
 	if err := s.migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
 		t.Fatalf("version=%v after second migrate", got)
 	}
 }
@@ -159,8 +159,8 @@ func TestMigrate5BillsKeepsRows(t *testing.T) {
 	if err := s.migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
-		t.Fatalf("version=%v, want 7", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
+		t.Fatalf("version=%v, want 8", got)
 	}
 	if after := dumpAll(t, s); !reflect.DeepEqual(before, after) {
 		t.Fatalf("rows changed: before=%v after=%v", before, after)
@@ -210,8 +210,8 @@ func TestMigrate5BillsRollsBack(t *testing.T) {
 			if err := s.migrate(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
-				t.Fatalf("version=%v after retry, want 7", got)
+			if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
+				t.Fatalf("version=%v after retry, want 8", got)
 			}
 		})
 	}
@@ -411,8 +411,8 @@ func TestMigrate5BillsSameFigures(t *testing.T) {
 	if err := s.migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
-		t.Fatalf("version=%v, want 7", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
+		t.Fatalf("version=%v, want 8", got)
 	}
 	if after := figures(); !reflect.DeepEqual(before, after) {
 		t.Fatalf("figures changed: %v / %v", before, after)

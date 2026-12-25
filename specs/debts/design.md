@@ -79,7 +79,7 @@ As in 0004 (`accounts` is rebuilt to widen its kind check, R19.9): `foreign_keys
 
 | Situation | Result |
 |---|---|
-| Migration failure | database stays at version 4; process exits non-zero naming the step |
+| Migration failure | database stays at version 7; process exits non-zero naming the step |
 | Invalid terms | `invalid_argument` with field and hint, nothing written |
 | Payment above remaining principal | `precondition_failed` |
 | Voiding an event that is not the latest | `precondition_failed` with a hint to void the later ones first |

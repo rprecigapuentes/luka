@@ -97,8 +97,8 @@ func TestMigrateBackupAcks(t *testing.T) {
 	if err := s.migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
-		t.Fatalf("version=%v, want 7", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
+		t.Fatalf("version=%v, want 8", got)
 	}
 	wantBackupShape(t, s)
 	after := dumpAll(t, s)
@@ -177,8 +177,8 @@ func TestMigrateBackupAcksRollsBack(t *testing.T) {
 			if err := s.migrate(context.Background()); err != nil {
 				t.Fatal(err)
 			}
-			if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
-				t.Fatalf("version=%v after retry, want 7", got)
+			if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
+				t.Fatalf("version=%v after retry, want 8", got)
 			}
 			wantBackupShape(t, s)
 			if got := scalar(t, s, "SELECT count(*) FROM api_tokens"); got != int64(3) {
@@ -217,8 +217,8 @@ func TestMigrateBackupAcksForeignKeyCheck(t *testing.T) {
 	if err := s.migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(7) {
-		t.Fatalf("version=%v after repair, want 7", got)
+	if got := scalar(t, s, "SELECT version FROM schema_meta"); got != int64(8) {
+		t.Fatalf("version=%v after repair, want 8", got)
 	}
 	wantBackupShape(t, s)
 	if got := scalar(t, s, "PRAGMA foreign_keys"); got != int64(1) {

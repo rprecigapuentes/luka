@@ -56,10 +56,14 @@ const (
 	Cash       AccountKind = "cash"
 	CreditCard AccountKind = "credit_card"
 	Loan       AccountKind = "loan"
+
+	// Receivable and Payable are system-managed kinds for informal debts.
+	Receivable AccountKind = "receivable"
+	Payable    AccountKind = "payable"
 )
 
 func (k AccountKind) valid() bool {
-	return k == Savings || k == Cash || k == CreditCard || k == Loan
+	return k == Savings || k == Cash || k == CreditCard || k == Loan || k == Receivable || k == Payable
 }
 
 // Account holds money or debt in one currency.

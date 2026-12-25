@@ -880,7 +880,7 @@ func TestMachineNameRules(t *testing.T) { // R37.0
 func TestPullRefusesNewerFormat(t *testing.T) { // R35.10
 	l := buildLedger(t, 1)
 	cases := map[string]func(m map[string]any){
-		"format above the client's": func(m map[string]any) { m["format"] = 4 },
+		"format above the client's": func(m map[string]any) { m["format"] = 5 },
 		"format far above":          func(m map[string]any) { m["format"] = 99 },
 		"schema above the client's": func(m map[string]any) { m["schema_version"] = l.version + 1 },
 		"schema far above":          func(m map[string]any) { m["schema_version"] = l.version + 100 },

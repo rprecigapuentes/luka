@@ -109,7 +109,7 @@ func (s *Store) apply(ctx context.Context, version int, script string) (err erro
 		return err
 	}
 	defer func() { err = errors.Join(err, conn.Close()) }()
-	if version == 4 {
+	if version == 4 || version == 8 {
 		if _, err = conn.ExecContext(ctx, `PRAGMA foreign_keys=OFF`); err != nil {
 			return err
 		}
@@ -583,7 +583,7 @@ type Snapshot struct {
 	Tables   map[string][]map[string]any
 }
 
-var snapshotTables = []string{"accounts", "categories", "import_batches", "transactions", "entries", "allowance_rules", "balance_assertions", "changes", "obligations", "obligation_payments"}
+var snapshotTables = []string{"accounts", "categories", "import_batches", "transactions", "entries", "allowance_rules", "balance_assertions", "changes", "obligations", "obligation_payments", "counterparties", "debts", "debt_events"}
 
 // Snapshot reads every stored field of the exportable tables consistently.
 func (s *Store) Snapshot(ctx context.Context) (Snapshot, error) {

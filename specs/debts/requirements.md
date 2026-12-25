@@ -33,7 +33,7 @@ Out: schedule kinds other than `french` (interest-only, bullet and `constant_pri
 |---|---|---|---|
 | R19.1 | WHEN a version-7 database is opened THE SYSTEM SHALL migrate it to version 8 in one SQL transaction | store: TestMigrate7To8 (int) | — |
 | R19.2 | WHEN migrating THE SYSTEM SHALL keep every existing row with identical values | store: TestMigrate5KeepsRows (int) | — |
-| R19.3 | IF any statement fails THEN THE SYSTEM SHALL leave the database at version 4, unchanged | store: TestMigrate5RollsBack (int, failure injected per phase) | — |
+| R19.3 | IF any statement fails THEN THE SYSTEM SHALL leave the database at version 7, unchanged | store: TestMigrate5RollsBack (int, failure injected per phase) | — |
 | R19.4 | IF `foreign_key_check` reports a row THEN THE SYSTEM SHALL abort before commit | store: TestMigrate5ForeignKeyAbort (int) | — |
 | R19.5 | THE SYSTEM SHALL have, for every foreign key of every new table, an unconditional index whose first column is the key column (checked with `pragma foreign_key_list`) | store: TestMigrate5ForeignKeysIndexed (int) | — |
 | R19.7 | THE SYSTEM SHALL declare primary keys, NOT NULL on required columns and `ON DELETE RESTRICT` on every foreign key of the new tables | store: TestMigrate5ConstraintsDeclared (int) | — |
